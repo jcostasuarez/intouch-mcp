@@ -1,5 +1,6 @@
 # intouch-mcp
 
+[![Windows x64](https://img.shields.io/badge/Download-Windows_x64-0078D6)](https://github.com/jcostasuarez/intouch-mcp/releases/latest/download/intouch-mcp.exe)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB)](#requirements)
 [![InTouch](https://img.shields.io/badge/InTouch-2012%20%7C%202017-0078D6)](#requirements)
 [![MCP](https://img.shields.io/badge/MCP-37%20tools-2ea44f)](#tool-catalog)
@@ -20,7 +21,23 @@ A local **Model Context Protocol (MCP)** server for inspecting and editing **Won
 
 ## Quick Start
 
-### 1. Install from source
+### 1. Download the Windows executable
+
+[Download **intouch-mcp.exe** for Windows x64](https://github.com/jcostasuarez/intouch-mcp/releases/latest/download/intouch-mcp.exe) from the [latest release](https://github.com/jcostasuarez/intouch-mcp/releases/latest). The executable includes Python and the server dependencies. Save it in a permanent folder such as `C:\tools\intouch-mcp\`.
+
+The MCP client starts the server and communicates over standard input and output. Double-clicking the executable will not open a graphical application.
+
+### 2. Verify your download
+
+Run these commands in PowerShell. Compare the hash with [intouch-mcp.exe.sha256](https://github.com/jcostasuarez/intouch-mcp/releases/latest/download/intouch-mcp.exe.sha256) from the same release.
+
+```powershell
+Get-FileHash C:\tools\intouch-mcp\intouch-mcp.exe -Algorithm SHA256
+C:\tools\intouch-mcp\intouch-mcp.exe --version
+```
+
+<details>
+<summary>Alternative installation from Python source</summary>
 
 In PowerShell, clone the repository and create a Python environment.
 
@@ -31,26 +48,26 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e .
 ```
 
-### 2. Verify the installation
-
 ```powershell
 .\.venv\Scripts\intouch-mcp.exe --version
 .\.venv\Scripts\intouch-mcp.exe --help
 (Resolve-Path .\.venv\Scripts\intouch-mcp.exe).Path
 ```
 
-The last command prints the absolute path to use in your client. Existing installations can keep using the `windowsmaker-mcp` command.
+The last command prints the absolute path to use in your client. If you are upgrading from an earlier package name, install in a fresh environment and update your client's `command` path.
+
+</details>
 
 ### 3. Register in your MCP client
 
-For clients that use `mcpServers`, adapt [`.mcp.example.json`](.mcp.example.json). Use the path from step 2 for `command`. Point `--project` at a saved InTouch application folder and choose a private `--workspace` outside both the project and this repository.
+For clients that use `mcpServers`, adapt [`.mcp.example.json`](.mcp.example.json). Set `command` to the absolute path of your executable. Point `--project` at a saved InTouch application folder and choose a private `--workspace` outside both the project and this repository.
 
 ```json
 {
   "mcpServers": {
     "intouch-mcp": {
       "type": "stdio",
-      "command": "C:\\tools\\intouch-mcp\\.venv\\Scripts\\intouch-mcp.exe",
+      "command": "C:\\tools\\intouch-mcp\\intouch-mcp.exe",
       "args": [
         "--offline-only",
         "--workspace", "C:\\MCP\\workspace",
@@ -148,7 +165,7 @@ Check the task status and run `compare_working_copy` with the same `copy_id`. Th
 
 ## Requirements
 
-- Python 3.11 or newer. The offline suite has been tested with Python 3.12 on Windows.
+- Windows x64 for the standalone executable. Source installations require Python 3.11 or newer. The offline suite has been tested with Python 3.12 on Windows.
 - An MCP client that can launch a local `stdio` server.
 - A saved application for project operations. Standalone screen design needs only a workspace.
 
@@ -192,7 +209,7 @@ The server registers **37 tools**. `--offline-only` restricts what they can exec
 | `repeat_object_grid` | Repeat a prototype in rows and columns with numbered labels. |
 | `update_window_scripts` | Set the show, hide and periodic scripts on a new revision. |
 
-The MCP resource `windowmaker://design-schema` describes the screen JSON accepted by `create_screen`.
+The MCP resource `intouch://design-schema` describes the screen JSON accepted by `create_screen`.
 
 ### Windows, reports and objects
 
@@ -241,7 +258,7 @@ Read the [engineering guide](docs/engineering.md) before using native tools or r
 
 ## Architecture and Building
 
-The Python package lives in [`src/windowsmaker_mcp`](src/windowsmaker_mcp). The original package and command names remain available for existing clients.
+The [`intouch_mcp` Python package](src/intouch_mcp) provides the `intouch-mcp` command. You can also run the server with `python -m intouch_mcp.server` using the same options.
 
 | Modules | Responsibility |
 |---|---|
@@ -261,13 +278,25 @@ Install the test dependencies and run the offline suite from the repository root
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-To test an actual MCP connection, point the smoke script at a saved test application. It starts the server with `--offline-only`.
+To test an actual MCP connection, point the smoke script at a saved test application with `--project` or the `INTOUCH_PROJECT` environment variable. It starts the server with `--offline-only`.
 
 ```powershell
 .\.venv\Scripts\python.exe scripts\smoke_mcp.py --project "C:\InTouch\Demo" --workspace "C:\MCP\smoke"
 ```
 
 For longer runs, see [synthetic validation campaigns](docs/engineering.md#synthetic-validation-campaigns).
+
+### Build the Windows executable
+
+In a fresh 64-bit Python environment on Windows, run these commands from the repository root.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -e . "pyinstaller==6.22.3"
+.\.venv\Scripts\python.exe -m PyInstaller --noconfirm scripts\intouch-mcp.spec
+.\dist\intouch-mcp.exe --version
+```
+
+The build writes `dist/intouch-mcp.exe` and `dist/intouch-mcp.exe.sha256`. Keep the console subsystem enabled so MCP clients can use `stdio`.
 
 ### Build a wheel
 

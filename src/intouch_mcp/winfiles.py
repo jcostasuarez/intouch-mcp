@@ -5,7 +5,7 @@ WindowMaker / Win32 / UAC invocations:
 
 * Lossless ``ww_wdws.ndx`` reader & atomic writer preserving original BOM/encoding
   (CP1252, UTF-8-SIG, UTF-16LE, UTF-16BE) and line endings (CRLF default).
-* Lossless ``.win`` header editor built on :mod:`windowsmaker_mcp.tlv` that preserves
+* Lossless ``.win`` header editor built on :mod:`intouch_mcp.tlv` that preserves
   every untouched header record (including ``0x802B``/``0x802C``/``0x802D`` bytecode)
   and everything from the object section marker (``0x2A`` / ``0x2C``) onward
   byte-for-byte (Wizards, ActiveX CLSIDs, ArchestrA/Industrial Graphics, object

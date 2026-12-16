@@ -6,12 +6,12 @@ import shutil
 import tempfile
 
 import pytest
-from windowsmaker_mcp.engineering import Engineering
-import windowsmaker_mcp.engineering as module
-import windowsmaker_mcp.workspace as ws_module
-from windowsmaker_mcp.workspace import Workspace
+from intouch_mcp.engineering import Engineering
+import intouch_mcp.engineering as module
+import intouch_mcp.workspace as ws_module
+from intouch_mcp.workspace import Workspace
 from test_workspace import workspace  # noqa: F401  (fixture)
-from windowsmaker_mcp.design import Screen
+from intouch_mcp.design import Screen
 from native_report_data import APP_LINK, save_page
 
 DUMP = (':mode=ask\r\n'
@@ -256,7 +256,7 @@ def test_window_report_incomplete_output_fails(engineering, monkeypatch, fault):
 # ---------------------------------------------------------------- scripts (UI driver simulated)
 
 from test_binscripts import rec, write as write_records  # noqa: E402
-from windowsmaker_mcp import uidriver  # noqa: E402
+from intouch_mcp import uidriver  # noqa: E402
 
 CONDITION = 'A <> B'
 
@@ -576,7 +576,7 @@ def test_list_and_discard_working_copies(engineering, monkeypatch):
 
 # ---------------------------------------------------------------- WindowMaker's current application (win.ini)
 
-from windowsmaker_mcp import native  # noqa: E402
+from intouch_mcp import native  # noqa: E402
 
 
 def test_windowmaker_tasks_point_the_current_application_at_the_copy(engineering, monkeypatch):
@@ -1282,7 +1282,7 @@ def test_wave5_offline_substitute_tags_rollback_on_unknown_opcode_and_missing_ta
     no_windowmaker, make_intouch_project, monkeypatch
 ):
     from test_offline_guard import _seed_bytecode_in_project
-    from windowsmaker_mcp import bytecode as bc_mod, tlv
+    from intouch_mcp import bytecode as bc_mod, tlv
 
     with tempfile.TemporaryDirectory(prefix='w_') as tmp:
         eng, copy_id = _offline_eng(make_intouch_project, monkeypatch, Path(tmp), release='17.3')
@@ -1492,7 +1492,7 @@ def test_tagname_x_sha256_drift_rejected_for_offline_objects_and_scripts(
 ):
     """tagname.x modification or deletion between prepare and apply is rejected cleanly before mutation."""
     from test_offline_guard import _bc_pair_assign, _bc_pair_expr_tag, _build_wave5_tagname_x
-    from windowsmaker_mcp import tlv
+    from intouch_mcp import tlv
 
     with tempfile.TemporaryDirectory(prefix='w_') as tmp:
         eng, copy_id = _offline_eng(make_intouch_project, monkeypatch, Path(tmp), release='17.3')
@@ -1620,12 +1620,12 @@ def test_offline_long_path_and_running_intouch_decoupling(
 
 
 def test_zero_circular_imports_and_clean_module_boundaries():
-    """AST verification: strict DAG across ALL modules in src/windowsmaker_mcp/ (0 circular imports,
+    """AST verification: strict DAG across ALL modules in src/intouch_mcp/ (0 circular imports,
     0 lazy in-function internal imports across all modules, 0 private scriptfiles._* accesses in engineering.py)."""
     import ast
-    from windowsmaker_mcp import tagdb
+    from intouch_mcp import tagdb
 
-    src_dir = Path(__file__).resolve().parents[1] / 'src' / 'windowsmaker_mcp'
+    src_dir = Path(__file__).resolve().parents[1] / 'src' / 'intouch_mcp'
     modules = sorted(p.stem for p in src_dir.glob('*.py') if p.stem != '__init__')
     graph: dict[str, set[str]] = {m: set() for m in modules}
     lazy_internal_imports: list[str] = []
@@ -1642,7 +1642,7 @@ def test_zero_circular_imports_and_clean_module_boundaries():
                             graph[mod_name].add(alias.name)
             elif isinstance(node, ast.Import):
                 for alias in node.names:
-                    if alias.name.startswith('windowsmaker_mcp.'):
+                    if alias.name.startswith('intouch_mcp.'):
                         target = alias.name.split('.', 1)[1].split('.', 1)[0]
                         if target in graph:
                             graph[mod_name].add(target)
@@ -1654,7 +1654,7 @@ def test_zero_circular_imports_and_clean_module_boundaries():
                         lazy_internal_imports.append(f'{mod_name}.py:{child.lineno}')
                     elif isinstance(child, ast.Import):
                         for alias in child.names:
-                            if alias.name == 'windowsmaker_mcp' or alias.name.startswith('windowsmaker_mcp.'):
+                            if alias.name == 'intouch_mcp' or alias.name.startswith('intouch_mcp.'):
                                 lazy_internal_imports.append(f'{mod_name}.py:{child.lineno}')
 
     # Topological cycle check (DFS across entire package)

@@ -1,7 +1,7 @@
 """Disagreement between an editor label and the IDs saved in a window or script."""
 import pytest
 
-from windowsmaker_mcp import bytecode as bc, common, tlv, winobjects as wo
+from intouch_mcp import bytecode as bc, common, tlv, winobjects as wo
 from test_bytecode import (_sample_tag_by_name, _build_synthetic_win, _build_simple_obj,
                            _link_expr, _link_direct_tag, _bc_pair, _s1_expr_tag, _s2_expr_tag,
                            _s1_tag_assign, _s2_tag_assign)

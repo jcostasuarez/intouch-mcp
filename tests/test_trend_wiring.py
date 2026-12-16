@@ -8,12 +8,12 @@ import struct
 
 import pytest
 
-from windowsmaker_mcp import design
-from windowsmaker_mcp import engineering as eng_module
-from windowsmaker_mcp import objects as objs
-from windowsmaker_mcp import server
-from windowsmaker_mcp import tlv
-from windowsmaker_mcp.workspace import Workspace
+from intouch_mcp import design
+from intouch_mcp import engineering as eng_module
+from intouch_mcp import objects as objs
+from intouch_mcp import server
+from intouch_mcp import tlv
+from intouch_mcp.workspace import Workspace
 
 
 def _run(coro):

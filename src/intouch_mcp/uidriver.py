@@ -1,7 +1,7 @@
 """Drive WindowMaker's own script editors so WindowMaker compiles and saves script changes.
 
 Run elevated (wm.exe requires administrator rights and Windows blocks input from a
-lower integrity process):  python -m windowsmaker_mcp.uidriver <job.json>
+lower integrity process):  python -m intouch_mcp.uidriver <job.json>
 
 The job names the application folder, the WindowMaker executable and a list of
 edits. Each edit selects an existing script through the editor's own "..."
@@ -32,8 +32,8 @@ import time
 import traceback
 from pathlib import Path
 
-from windowsmaker_mcp.common import script_lines, write_json
-from windowsmaker_mcp.native import legacy_path
+from intouch_mcp.common import script_lines, write_json
+from intouch_mcp.native import legacy_path
 
 EDITORS = {
     # kind: (menu command, selector field id or None, slot combo mapping or None)

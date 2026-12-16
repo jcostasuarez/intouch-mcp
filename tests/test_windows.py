@@ -1,8 +1,8 @@
 from pathlib import Path
 
 import pytest
-from windowsmaker_mcp.design import Graphic, Screen
-from windowsmaker_mcp import windows as wnd
+from intouch_mcp.design import Graphic, Screen
+from intouch_mcp import windows as wnd
 
 
 def nb(text):

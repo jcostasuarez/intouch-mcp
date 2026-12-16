@@ -13,9 +13,9 @@ import xml.etree.ElementTree as ET
 import pytest
 from pydantic import ValidationError
 
-from windowsmaker_mcp import design
-from windowsmaker_mcp import winbuilder as wb
-from windowsmaker_mcp.design import (
+from intouch_mcp import design
+from intouch_mcp import winbuilder as wb
+from intouch_mcp.design import (
     CustomPropertyOverride,
     Graphic,
     Screen,

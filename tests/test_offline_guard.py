@@ -11,12 +11,12 @@ import tempfile
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
 
-import windowsmaker_mcp.engineering as engineering_module
-import windowsmaker_mcp.native as native
-import windowsmaker_mcp.resolution as resolution_module
-from windowsmaker_mcp import server
-from windowsmaker_mcp.workspace import Workspace
-import windowsmaker_mcp.workspace as workspace_module
+import intouch_mcp.engineering as engineering_module
+import intouch_mcp.native as native
+import intouch_mcp.resolution as resolution_module
+from intouch_mcp import server
+from intouch_mcp.workspace import Workspace
+import intouch_mcp.workspace as workspace_module
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 RELEASES = ('10.5', '10.6', '17.3')
@@ -337,7 +337,7 @@ def test_offline_window_changes_end_to_end_across_releases(
 ):
     """End-to-end prepare_window_changes -> apply_window_changes for delete/rename/duplicate/update_properties
     (and chained batch) runs 100% offline with wm_exe=None across 10.5, 10.6 and 17.3."""
-    from windowsmaker_mcp import binscripts
+    from intouch_mcp import binscripts
 
     def _forbid_release(*args, **kwargs):
         raise AssertionError('native release check must not run for offline window ops')
@@ -522,7 +522,7 @@ def test_wave4_all_offline_capabilities_end_to_end_across_releases(
     offline prepare/apply_object_changes (all 5 lossless actions), and export/read/prepare/test_tag_changes
     ALL succeed with wm_exe=None and no_windowmaker across InTouch 10.5, 10.6, and 17.3."""
     import xml.etree.ElementTree as ET
-    from windowsmaker_mcp import winobjects
+    from intouch_mcp import winobjects
 
     def _forbid(*args, **kwargs):
         raise AssertionError('Native / WindowMaker / GetSystemMetrics must not be invoked in Wave 4 offline flow')
@@ -784,7 +784,7 @@ def _pad8(data: bytes) -> bytes:
 def _bc_pair_expr_tag(tag_id: int) -> bytes:
     """Build valid InTouch paired (0x802C, 0x802B, 0x802D) blocks for single-tag expression ``Tag``."""
     import struct
-    from windowsmaker_mcp import tlv
+    from intouch_mcp import tlv
 
     s1 = _pad8(struct.pack('<BHB', 0x06, tag_id, 0x08))
     s2 = _pad8(struct.pack('<BHHB', 0x06, tag_id, 0, 0x08))
@@ -802,7 +802,7 @@ def _bc_pair_expr_tag(tag_id: int) -> bytes:
 def _bc_pair_assign(lhs_id: int, rhs_id: int) -> bytes:
     """Build valid InTouch paired (0x802C, 0x802B, 0x802D) blocks for ``LHS = RHS;``."""
     import struct
-    from windowsmaker_mcp import tlv
+    from intouch_mcp import tlv
 
     s1 = _pad8(
         struct.pack('<BH', 0x06, lhs_id)
@@ -830,7 +830,7 @@ def _bc_pair_assign(lhs_id: int, rhs_id: int) -> bytes:
 def _seed_bytecode_in_project(app: Path, release: str) -> None:
     """Seed authentic tagname.x + compiled 0x802B/0x802C/0x802D bytecode in win00001.win and scripts."""
     import struct
-    from windowsmaker_mcp import tlv
+    from intouch_mcp import tlv
 
     win_version = 2160 if release.startswith('17.') else 2020
     (app / 'tagname.x').write_bytes(_build_wave5_tagname_x(xdb_signature=release.startswith('17.')))
@@ -968,7 +968,7 @@ def test_wave5_offline_graphic_create_replace_and_cp1252_titles_across_releases(
     """Wave 5 end-to-end: pure-graphic create_screen -> prepare_window_changes -> apply_window_changes
     (create & replace, including accented CP1252 titles Café Menu / Café Grades) runs 100% offline
     with wm_exe=None across 10.5, 10.6, and 17.3, while scripted/linked screens route to windowmaker."""
-    from windowsmaker_mcp import binscripts, winobjects
+    from intouch_mcp import binscripts, winobjects
 
     def _forbid(*args, **kwargs):
         raise AssertionError('Native / WindowMaker must not be invoked in Wave 5 offline flow')
@@ -1120,7 +1120,7 @@ def test_wave5_offline_substitute_tags_and_script_ops_across_releases(
     """Wave 5 end-to-end: offline substitute_tags (objects & scripts, verifying lockstep text + 0x802B
     bytecode + 0x8009/0x802A + .dch 0x00F8/0x0116) and offline script update_metadata, duplicate, delete
     ALL run 100% offline with wm_exe=None across 10.5, 10.6, and 17.3."""
-    from windowsmaker_mcp import binscripts, bytecode, tlv
+    from intouch_mcp import binscripts, bytecode, tlv
 
     def _forbid(*args, **kwargs):
         raise AssertionError('Native / WindowMaker must not be invoked in Wave 5 offline flow')
@@ -1316,7 +1316,7 @@ def test_mcp_offline_tools_succeed_in_long_path_while_intouch_running(
 
 def _seed_key_script(app: Path, release: str) -> None:
     """Write a valid synthetic key script (00000001.ksc) into ``app`` for Wave 6 key-script body tests."""
-    from windowsmaker_mcp import tlv
+    from intouch_mcp import tlv
 
     win_version = 2160 if release.startswith('17.') else 2020
     enc = lambda s: tlv.encode_tlv_text(s, encoding='cp1252', nul_terminated=True)
@@ -1343,7 +1343,7 @@ def test_wave6_offline_linked_scripted_windows_across_releases(
     """Wave 6 Track 1 end-to-end: linked & scripted create_screen -> prepare_window_changes ->
     apply_window_changes (create & replace) runs 100% offline with wm_exe=None across 10.5/10.6/17.3,
     plus tagname_x_sha256 drift rejection and UserInput fallback to windowmaker."""
-    from windowsmaker_mcp import binscripts, bytecode, tlv, winobjects
+    from intouch_mcp import binscripts, bytecode, tlv, winobjects
 
     def _forbid(*args, **kwargs):
         raise AssertionError('Native / WindowMaker must not be invoked in Wave 6 offline flow')
@@ -1493,7 +1493,7 @@ def test_wave6_offline_object_links_and_action_scripts_across_releases(
     """Wave 6 Track 2 end-to-end: offline set_link_expression + set_action_script (mixed with
     move_resize_object) -> status='verified', execution_mode='offline' across 10.5/10.6/17.3,
     plus tagname_x_sha256 drift rejection and rollback on error."""
-    from windowsmaker_mcp import bytecode, tlv, winobjects
+    from intouch_mcp import bytecode, tlv, winobjects
 
     def _forbid(*args, **kwargs):
         raise AssertionError('Native / WindowMaker must not be invoked in Wave 6 offline flow')
@@ -1619,7 +1619,7 @@ def test_wave6_offline_full_body_scripts_and_create_across_releases(
     data_change, key, window) + new .csc/.dch create + mixed set_body/update_metadata runs
     100% offline with wm_exe=None across 10.5/10.6/17.3, plus tagname_x_sha256 drift rejection
     and WindowMaker fallback on unsupported QuickScript."""
-    from windowsmaker_mcp import binscripts, bytecode, tlv
+    from intouch_mcp import binscripts, bytecode, tlv
 
     def _forbid(*args, **kwargs):
         raise AssertionError('Native / WindowMaker must not be invoked in Wave 6 offline flow')

@@ -6,7 +6,7 @@ import struct
 
 import pytest
 
-from windowsmaker_mcp import engineering, tagdb
+from intouch_mcp import engineering, tagdb
 
 
 # ---------------------------------------------------------------------------
@@ -651,8 +651,8 @@ def test_tagdb_does_not_import_engineering_and_owns_schema_constants():
             '-c',
             (
                 'import sys; '
-                'import windowsmaker_mcp.tagdb; '
-                'assert "windowsmaker_mcp.engineering" not in sys.modules'
+                'import intouch_mcp.tagdb; '
+                'assert "intouch_mcp.engineering" not in sys.modules'
             ),
         ],
         env={**os.environ, 'PYTHONPATH': src_root},

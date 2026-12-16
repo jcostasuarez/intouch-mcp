@@ -7,10 +7,10 @@ import struct
 
 import pytest
 
-from windowsmaker_mcp import engineering as eng_module
-from windowsmaker_mcp import tlv
-from windowsmaker_mcp import winobjects as wo
-from windowsmaker_mcp.workspace import Workspace
+from intouch_mcp import engineering as eng_module
+from intouch_mcp import tlv
+from intouch_mcp import winobjects as wo
+from intouch_mcp.workspace import Workspace
 
 
 # ------------------------------------------------------------------ structured synthetic builders

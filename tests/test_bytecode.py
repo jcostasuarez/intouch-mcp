@@ -6,7 +6,7 @@ import struct
 
 import pytest
 
-from windowsmaker_mcp import binscripts, bytecode, tagdb, tlv, winfiles, winobjects
+from intouch_mcp import binscripts, bytecode, tagdb, tlv, winfiles, winobjects
 
 
 # ------------------------------------------------------------------ synthetic binary builders
@@ -857,11 +857,11 @@ def test_bytecode_has_zero_dependency_on_objects_or_engineering():
                     else:
                         for alias in node.names:
                             deps.add(alias.name.split('.', 1)[0])
-                elif node.module and node.module.startswith('windowsmaker_mcp.'):
+                elif node.module and node.module.startswith('intouch_mcp.'):
                     deps.add(node.module.split('.', 2)[1])
             elif isinstance(node, ast.Import):
                 for alias in node.names:
-                    if alias.name.startswith('windowsmaker_mcp.'):
+                    if alias.name.startswith('intouch_mcp.'):
                         deps.add(alias.name.split('.', 2)[1])
         return deps
 

@@ -6,10 +6,10 @@ import subprocess
 
 import pytest
 
-import windowsmaker_mcp.engineering as engineering_module
-import windowsmaker_mcp.native as native
-import windowsmaker_mcp.server as server_module
-import windowsmaker_mcp.workspace as workspace_module
+import intouch_mcp.engineering as engineering_module
+import intouch_mcp.native as native
+import intouch_mcp.server as server_module
+import intouch_mcp.workspace as workspace_module
 
 OFFLINE_ERROR = 'WindowMaker / native process must not be invoked in offline flow'
 SUBPROCESS_OFFLINE_ERROR = 'No external process must be spawned in offline flow'

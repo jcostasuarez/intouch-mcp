@@ -577,7 +577,7 @@ def export_tagname_x_to_csv(app: Path, out_csv: Path, include_system: bool = Fal
     """Export ``tagname.x`` directly to a DBDump-compatible CP1252 CSV file offline.
 
     The output starts with ``:MODE=ASK`` and emits canonical DBDump sections
-    parseable by :func:`windowsmaker_mcp.engineering.parse_dump` with zero errors.
+    parseable by :func:`intouch_mcp.engineering.parse_dump` with zero errors.
     Writes atomically via a sibling temporary file and :func:`os.replace`.
     """
     parsed = read_tagname_x(app)

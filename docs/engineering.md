@@ -120,4 +120,6 @@ With the test dependencies installed, run a short campaign from the repository r
 
 The default campaign runs up to 14,400 cases over six hours. It uses synthetic 10.5, 10.6 and 17.3 projects. Each case edits a working copy, rereads the result, checks the report, tests navigation protection and restores a backup. It never starts InTouch.
 
+To replay one batch directly with pytest, set `INTOUCH_AUDIT_FIRST` to the first seed and `INTOUCH_AUDIT_SIZE` to the number of cases (1–100). Run `tests/test_report_campaign.py` and clear both variables when you finish. The campaign script sets them automatically for each batch.
+
 Logs and `state.json` live in `work/mcp-audit/campaign/`. Create an empty `PAUSE` file there to stop between batches. Remove it and repeat the command to resume. Elapsed time accumulates across runs. Inspect `last_log` after a failure. The `versions` list records code fingerprints. If code changes during a batch, the batch remains pending for the next run.

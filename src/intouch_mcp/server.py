@@ -22,7 +22,7 @@ from .native import (COMMAND_FILE_RELEASES, UI_DRIVER_RELEASES,
                      is_supported_command_file_release)
 from .workspace import Workspace, running_intouch
 
-VERSION = importlib.metadata.version('windowsmaker-mcp')
+VERSION = importlib.metadata.version('intouch-mcp')
 
 INSTRUCTIONS = (
     'Design and engineer classic InTouch applications (10.5/10.6 and 2017 17.x). Inspection (including offline '
@@ -582,7 +582,7 @@ def create_server(workspace: Workspace) -> MCPServer:
         the backup byte-for-byte on any error or verification mismatch."""
         return engineering.start(copy_id, 'resolution_changes', allow_elevation, patch_id)
 
-    @mcp.resource('windowmaker://design-schema')
+    @mcp.resource('intouch://design-schema')
     def schema() -> str:
         """Validated JSON schema for generated classic InTouch screens."""
         return json.dumps(Screen.model_json_schema(), indent=2)

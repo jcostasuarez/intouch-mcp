@@ -1,12 +1,12 @@
-"""Tests for offline project version & metadata detection (src/windowsmaker_mcp/project_meta.py)."""
+"""Tests for offline project version & metadata detection (src/intouch_mcp/project_meta.py)."""
 from __future__ import annotations
 
 import struct
 
 import pytest
 
-from windowsmaker_mcp import project_meta as pm
-from windowsmaker_mcp import tlv
+from intouch_mcp import project_meta as pm
+from intouch_mcp import tlv
 
 
 @pytest.mark.parametrize('encoding, sample', [

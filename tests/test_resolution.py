@@ -7,11 +7,11 @@ import tempfile
 
 import pytest
 
-from windowsmaker_mcp import resolution as res
-from windowsmaker_mcp import tlv
-import windowsmaker_mcp.engineering as module
-from windowsmaker_mcp.workspace import Workspace
-import windowsmaker_mcp.workspace as ws_module
+from intouch_mcp import resolution as res
+from intouch_mcp import tlv
+import intouch_mcp.engineering as module
+from intouch_mcp.workspace import Workspace
+import intouch_mcp.workspace as ws_module
 from test_engineering import Finished, engineering  # noqa: F401  (fixture)
 
 

@@ -1,7 +1,7 @@
 import struct
 
 import pytest
-from windowsmaker_mcp import binscripts
+from intouch_mcp import binscripts
 
 
 def rec(rid, data=None):

@@ -9,10 +9,10 @@ import re
 
 import pytest
 from native_report_data import APP_BODY, tiny_png
-from windowsmaker_mcp import objects as objs
-from windowsmaker_mcp import windows as wnd
-from windowsmaker_mcp.uidriver import script_lines
-import windowsmaker_mcp.engineering as module
+from intouch_mcp import objects as objs
+from intouch_mcp import windows as wnd
+from intouch_mcp.uidriver import script_lines
+import intouch_mcp.engineering as module
 from test_engineering import engineering, Finished  # noqa: F401  (fixture)
 from test_workspace import workspace  # noqa: F401  (fixture)
 
@@ -442,7 +442,7 @@ def test_wizard_deletion_end_to_end(reported, monkeypatch):
 
 # ---------------------------------------------------------------- driver restarts after a WindowMaker crash
 
-from windowsmaker_mcp import uidriver  # noqa: E402
+from intouch_mcp import uidriver  # noqa: E402
 
 
 class FakeProcess:
@@ -804,7 +804,7 @@ def test_dual_actions_promotion_and_classify_execution_mode_routing():
 def test_plan_offline_and_verify_offline_for_links_and_action_scripts(tmp_path: Path):
     import hashlib
     import struct
-    from windowsmaker_mcp import bytecode, qscript, tagdb, tlv, winobjects as wo
+    from intouch_mcp import bytecode, qscript, tagdb, tlv, winobjects as wo
 
     # Build a synthetic tagname.x (1-based tag IDs: 1=$System, 2=Pump_Run, 3=Batch_Cnt, 4=Level_PV, 5=Note_Msg, 6=Note_Msg2)
     def _slot(name: str, raw_type: int, *, scope: int = 0, group_id: int = 1) -> bytes:
@@ -984,7 +984,7 @@ def test_plan_offline_and_verify_offline_for_links_and_action_scripts(tmp_path: 
 def test_strict_dag_zero_circular_and_zero_lazy_imports():
     import ast
 
-    src_dir = Path(__file__).resolve().parents[1] / 'src' / 'windowsmaker_mcp'
+    src_dir = Path(__file__).resolve().parents[1] / 'src' / 'intouch_mcp'
     modules = ('winobjects', 'bytecode', 'qscript', 'objects')
     graph: dict[str, set[str]] = {m: set() for m in modules}
 
@@ -1000,7 +1000,7 @@ def test_strict_dag_zero_circular_and_zero_lazy_imports():
                             graph[mod_name].add(alias.name)
             elif isinstance(node, ast.Import):
                 for alias in node.names:
-                    if alias.name.startswith('windowsmaker_mcp.'):
+                    if alias.name.startswith('intouch_mcp.'):
                         target = alias.name.split('.', 1)[1]
                         if target in graph:
                             graph[mod_name].add(target)

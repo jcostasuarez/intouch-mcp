@@ -3,13 +3,13 @@
 Before deleting or renaming a window offline, this module scans all project sources
 without launching WindowMaker or any Win32/native process:
 
-* All QuickScript files via :mod:`windowsmaker_mcp.binscripts` (``applogic.lgc``,
+* All QuickScript files via :mod:`intouch_mcp.binscripts` (``applogic.lgc``,
   ``*.csc``, ``*.dch``, ``*.nmd``, ``*.ksc``, ``*.oes``, and window header scripts).
 * Text-bearing TLV records inside ``.win`` object/link sections (``0x8004`` action/link
   expressions and printable text records after the header, skipping each window's own
   ``0x13`` title record and compiled bytecode ``0x802B``/``0x802C``/``0x802D``).
 * Startup/home window keys in ``INTOUCH.INI`` (BOM/encoding-aware via
-  :func:`windowsmaker_mcp.project_meta.decode_text_with_encoding`).
+  :func:`intouch_mcp.project_meta.decode_text_with_encoding`).
 * Folder/hierarchy metadata in ``OrgHeir.xml`` (safely guarded against XXE).
 """
 from __future__ import annotations

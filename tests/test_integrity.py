@@ -4,11 +4,11 @@ from pathlib import Path
 
 import pytest
 
-from windowsmaker_mcp import engineering, native, winfiles
-from windowsmaker_mcp.common import read_json, tree_digest, write_json
-from windowsmaker_mcp.design import Screen
-from windowsmaker_mcp.engineering import Engineering
-from windowsmaker_mcp.workspace import Workspace
+from intouch_mcp import engineering, native, winfiles
+from intouch_mcp.common import read_json, tree_digest, write_json
+from intouch_mcp.design import Screen
+from intouch_mcp.engineering import Engineering
+from intouch_mcp.workspace import Workspace
 from test_engineering import engineering as short_engineering, fake_launch, _patch  # noqa: F401
 from test_workspace import workspace  # noqa: F401
 

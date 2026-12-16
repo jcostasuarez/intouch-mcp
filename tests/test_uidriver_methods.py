@@ -4,8 +4,8 @@ import subprocess
 import sys
 from types import SimpleNamespace
 
-from windowsmaker_mcp import uidriver
-from windowsmaker_mcp.uidriver import Driver, SELECTION_FIELDS
+from intouch_mcp import uidriver
+from intouch_mcp.uidriver import Driver, SELECTION_FIELDS
 
 
 def _bare_driver(gui, children_map, text_map):

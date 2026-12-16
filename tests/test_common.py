@@ -3,8 +3,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from windowsmaker_mcp import common
-from windowsmaker_mcp.binscripts import read_all
+from intouch_mcp import common
+from intouch_mcp.binscripts import read_all
 
 
 def test_window_index_and_titles(tmp_path):
@@ -218,7 +218,7 @@ def test_colorref_helpers():
 
 
 def test_check_window_name_matches_windows_semantics():
-    from windowsmaker_mcp import windows as wnd
+    from intouch_mcp import windows as wnd
 
     assert common.check_window_name('Main_01') == 'Main_01'
     assert common.check_window_name('Café Menu', offline=True) == 'Café Menu'

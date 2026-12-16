@@ -17,7 +17,7 @@ async def main():
     root, source, elevate = ROOT, Path(opts.project), opts.allow_elevation
     before = {str(p.relative_to(source)): hashlib.sha256(p.read_bytes()).hexdigest() for p in source.rglob('*') if p.is_file()}
     params = StdioServerParameters(command=sys.executable, args=[
-        '-m', 'windowsmaker_mcp.server', '--workspace', opts.workspace, '--project', str(source)])
+        '-m', 'intouch_mcp.server', '--workspace', opts.workspace, '--project', str(source)])
     async with Client(params, read_timeout_seconds=120) as client:
         async def call(name, args):
             result = await client.call_tool(name, args)

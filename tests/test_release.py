@@ -4,10 +4,10 @@ from types import SimpleNamespace
 
 import pytest
 
-import windowsmaker_mcp.native as native
-from windowsmaker_mcp.native import intouch_release as real_intouch_release  # bound before the autouse fixture
-from windowsmaker_mcp.workspace import application_info
-import windowsmaker_mcp.workspace as ws_module
+import intouch_mcp.native as native
+from intouch_mcp.native import intouch_release as real_intouch_release  # bound before the autouse fixture
+from intouch_mcp.workspace import application_info
+import intouch_mcp.workspace as ws_module
 from test_engineering import edit, engineering, fake_driver, scripted, module  # noqa: F401  (fixtures)
 from test_workspace import workspace  # noqa: F401  (fixture)
 

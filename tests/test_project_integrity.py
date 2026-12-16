@@ -4,10 +4,10 @@ import struct
 
 import pytest
 
-from windowsmaker_mcp import common, resolution, tagdb, tlv, winbuilder, winobjects as wo, xrefs
-from windowsmaker_mcp.design import Screen, window_xml
-from windowsmaker_mcp.engineering import Engineering
-from windowsmaker_mcp.workspace import Workspace
+from intouch_mcp import common, resolution, tagdb, tlv, winbuilder, winobjects as wo, xrefs
+from intouch_mcp.design import Screen, window_xml
+from intouch_mcp.engineering import Engineering
+from intouch_mcp.workspace import Workspace
 from test_archestra_and_copy import _archestra_win_obj, _build_structured_archestra_blob, _build_win_bytes
 
 

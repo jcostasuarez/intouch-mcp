@@ -1,4 +1,4 @@
-"""Tests for 100% offline .win binary creator (windowsmaker_mcp.winbuilder)."""
+"""Tests for 100% offline .win binary creator (intouch_mcp.winbuilder)."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -7,15 +7,15 @@ import xml.etree.ElementTree as ET
 
 import pytest
 
-from windowsmaker_mcp import binscripts
-from windowsmaker_mcp import bytecode
-from windowsmaker_mcp import design
-from windowsmaker_mcp import resolution
-from windowsmaker_mcp import tagdb
-from windowsmaker_mcp import tlv
-from windowsmaker_mcp import winbuilder as wb
-from windowsmaker_mcp import winfiles
-from windowsmaker_mcp import winobjects
+from intouch_mcp import binscripts
+from intouch_mcp import bytecode
+from intouch_mcp import design
+from intouch_mcp import resolution
+from intouch_mcp import tagdb
+from intouch_mcp import tlv
+from intouch_mcp import winbuilder as wb
+from intouch_mcp import winfiles
+from intouch_mcp import winobjects
 
 
 # ------------------------------------------------------------------ test screen builders

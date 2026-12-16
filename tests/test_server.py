@@ -6,8 +6,8 @@ import xml.etree.ElementTree as ET
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
 
-from windowsmaker_mcp import native, server, workspace as ws_module
-from windowsmaker_mcp.workspace import Workspace
+from intouch_mcp import native, server, workspace as ws_module
+from intouch_mcp.workspace import Workspace
 from test_workspace import workspace  # noqa: F401  (fixture)
 
 EXPECTED = {
@@ -47,7 +47,18 @@ def test_tools_and_annotations(mcp):
 
 
 def test_version_has_a_single_source(mcp):
-    assert server.VERSION == importlib.metadata.version('windowsmaker-mcp') == mcp.version
+    assert server.VERSION == importlib.metadata.version('intouch-mcp') == mcp.version
+
+
+def test_installed_command_loads_server():
+    dist = importlib.metadata.distribution('intouch-mcp')
+    commands = {ep.name: ep for ep in dist.entry_points if ep.group == 'console_scripts'}
+    assert set(commands) == {'intouch-mcp'}
+    assert commands['intouch-mcp'].load() is server.main
+
+
+def test_design_schema_resource(mcp):
+    assert 'intouch://design-schema' in {str(resource.uri) for resource in run(mcp.list_resources())}
 
 
 def test_expected_errors_become_tool_errors():

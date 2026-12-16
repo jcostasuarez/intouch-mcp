@@ -4,7 +4,7 @@ import struct
 
 import pytest
 
-from windowsmaker_mcp import tlv, xrefs
+from intouch_mcp import tlv, xrefs
 
 
 def _rec(rid: int, data=None) -> bytes:

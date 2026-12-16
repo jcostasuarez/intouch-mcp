@@ -8,8 +8,8 @@ import struct
 
 import pytest
 
-from windowsmaker_mcp import project_meta as pm
-from windowsmaker_mcp.workspace import Workspace
+from intouch_mcp import project_meta as pm
+from intouch_mcp.workspace import Workspace
 
 
 def _encode_7bit_uint(n: int) -> bytes:
@@ -353,7 +353,7 @@ def test_workspace_inspect_exposes_inventory_and_handles_corrupt_files(tmp_path)
 
 
 def test_project_meta_dag_clean_and_zero_lazy_imports():
-    src_file = Path(__file__).resolve().parents[1] / 'src' / 'windowsmaker_mcp' / 'project_meta.py'
+    src_file = Path(__file__).resolve().parents[1] / 'src' / 'intouch_mcp' / 'project_meta.py'
     tree = ast.parse(src_file.read_text(encoding='utf-8'))
 
     # Only allowed local package imports: .common and .tlv
@@ -367,7 +367,7 @@ def test_project_meta_dag_clean_and_zero_lazy_imports():
                     local_imports.add(alias.name)
         elif isinstance(node, ast.Import):
             for alias in node.names:
-                if alias.name.startswith('windowsmaker_mcp.'):
+                if alias.name.startswith('intouch_mcp.'):
                     local_imports.add(alias.name.split('.', 1)[1])
     assert local_imports <= {'common', 'tlv'}, f'Disallowed local imports in project_meta.py: {local_imports}'
 

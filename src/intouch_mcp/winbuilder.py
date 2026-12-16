@@ -1,6 +1,6 @@
 """100% Offline ``.win`` binary window creator for InTouch 2012 & 2017 screens.
 
-Compiles :class:`windowsmaker_mcp.design.Screen` specifications directly into authentic
+Compiles :class:`intouch_mcp.design.Screen` specifications directly into authentic
 binary InTouch ``.win`` files (zero WindowMaker, DBDump, DBLoad, or UAC invocations),
 supporting BOTH:
 
@@ -8,10 +8,10 @@ supporting BOTH:
 * InTouch 2017 (17.x, binary format ``2160``, including extended header records
   ``0x0145`` / ``0x0146``)
 
-When ``tag_by_name`` (from :func:`windowsmaker_mcp.tagdb.read_tagname_x`) is supplied,
+When ``tag_by_name`` (from :func:`intouch_mcp.tagdb.read_tagname_x`) is supplied,
 also compiles verified window header scripts (``on_show``, ``while_showing`` +
 ``script_frequency_ms``, ``on_hide``) and empirically verified object animation links
-directly to InTouch Stream 1 + Stream 2 P-code via :mod:`windowsmaker_mcp.qscript`:
+directly to InTouch Stream 1 + Stream 2 P-code via :mod:`intouch_mcp.qscript`:
 
 * ``301`` — Fill Color - Discrete Expression (``fill_when``)
 * ``402`` — Push Button - Action Script (``on_left_up``)
@@ -26,9 +26,9 @@ directly to InTouch Stream 1 + Stream 2 P-code via :mod:`windowsmaker_mcp.qscrip
 
 Every header, object, window script, and animation link TLV sequence matches real
 InTouch 2012 and InTouch 2017 ``.win`` binaries and round-trips cleanly through
-:mod:`windowsmaker_mcp.tlv`, :mod:`windowsmaker_mcp.binscripts`,
-:mod:`windowsmaker_mcp.resolution`, :mod:`windowsmaker_mcp.winobjects`, and
-:mod:`windowsmaker_mcp.bytecode`.
+:mod:`intouch_mcp.tlv`, :mod:`intouch_mcp.binscripts`,
+:mod:`intouch_mcp.resolution`, :mod:`intouch_mcp.winobjects`, and
+:mod:`intouch_mcp.bytecode`.
 
 Screens containing unverified link types (such as ``UserInput`` prompt/keypad links),
 unknown tags, or unsupported QuickScript constructs are cleanly rejected by
@@ -275,7 +275,7 @@ def can_build_screen_offline(
 
     When ``tag_by_name`` is supplied (e.g. from :func:`tagdb.read_tagname_x`), verifies
     every window script and empirically verified animation link against
-    :mod:`windowsmaker_mcp.qscript`, returning ``(False, reasons)`` for any unknown tag,
+    :mod:`intouch_mcp.qscript`, returning ``(False, reasons)`` for any unknown tag,
     unsupported QuickScript construct, or unverified link type (such as ``UserInput``).
     Navigation links (``show_window`` / ``hide_window``) additionally require
     ``window_numbers`` mapping target window titles to ``ww_wdws.ndx`` numbers.

@@ -5,8 +5,8 @@ import struct
 
 import pytest
 
-from windowsmaker_mcp import bytecode, qscript, tlv
-from windowsmaker_mcp.qscript import (
+from intouch_mcp import bytecode, qscript, tlv
+from intouch_mcp.qscript import (
     CompiledBytecode,
     UnsupportedQuickScriptError,
     can_compile_expression,

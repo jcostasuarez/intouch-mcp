@@ -160,6 +160,7 @@ def _profile_paths() -> tuple[Path, Path, Path]:
     path = wonderware_ini()
     if path is None or not path.is_file() or is_link(path) or is_link(path.parent):
         raise ValueError('A private, writable Wonderware win.ini is required for native operations')
+    # All server versions must share these paths to detect pending changes to win.ini.
     lock = path.with_name('.windowmaker-mcp.lock')
     journal = path.with_name('.windowmaker-mcp.json')
     if is_link(journal):
@@ -287,12 +288,12 @@ def launch_driver(job_path, cwd, allow_elevation=False):
     blocks its input to the editor; elevation always goes through normal UAC consent."""
     import sys
     if not allow_elevation:
-        return subprocess.Popen([sys.executable, '-m', 'windowsmaker_mcp.uidriver', str(job_path)], cwd=cwd,
+        return subprocess.Popen([sys.executable, '-m', 'intouch_mcp.uidriver', str(job_path)], cwd=cwd,
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     from win32com.shell import shell, shellcon
     result = shell.ShellExecuteEx(fMask=shellcon.SEE_MASK_NOCLOSEPROCESS, lpVerb='runas',
                                   lpFile=sys.executable,
-                                  lpParameters=f'-m windowsmaker_mcp.uidriver "{job_path}"',
+                                  lpParameters=f'-m intouch_mcp.uidriver "{job_path}"',
                                   lpDirectory=str(cwd), nShow=0)
     return ElevatedProcess(result['hProcess'])
 

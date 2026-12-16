@@ -8,7 +8,7 @@ import struct
 
 import pytest
 
-from windowsmaker_mcp import binscripts, bytecode, qscript, scriptfiles, tagdb, tlv, winfiles
+from intouch_mcp import binscripts, bytecode, qscript, scriptfiles, tagdb, tlv, winfiles
 
 
 def _rec(rid: int, data=None, *, pad: bytes = b'') -> bytes:

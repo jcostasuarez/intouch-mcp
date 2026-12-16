@@ -2,11 +2,11 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from windowsmaker_mcp import native
-from windowsmaker_mcp.common import read_json
-from windowsmaker_mcp.design import Screen
-from windowsmaker_mcp.workspace import Workspace, application_info
-import windowsmaker_mcp.workspace as module
+from intouch_mcp import native
+from intouch_mcp.common import read_json
+from intouch_mcp.design import Screen
+from intouch_mcp.workspace import Workspace, application_info
+import intouch_mcp.workspace as module
 
 
 @pytest.fixture
@@ -120,7 +120,7 @@ def test_success_is_only_in_disposable_copy(workspace, monkeypatch):
 
 
 def test_hide_window_targets_are_required_and_resolved(workspace):
-    from windowsmaker_mcp.design import Graphic, popup_window
+    from intouch_mcp.design import Graphic, popup_window
     close_other = Graphic(id='back', kind='button', x=10, y=10, width=80, height=30, text='Back', hide_window='Existing')
     saved = workspace.save(popup_window('Details', 300, 150, [close_other]))
     assert saved['required_windows'] == ['Existing']

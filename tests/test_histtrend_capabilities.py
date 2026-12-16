@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from windowsmaker_mcp import bytecode, qscript
+from intouch_mcp import bytecode, qscript
 
 
 def _sample_tags() -> dict[str, dict]:

@@ -1,7 +1,7 @@
 """Read-only access to the script source stored in InTouch binary files (2012 10.5/10.6 & 2017 17.x).
 
 Every script file (and the header of every ``.win``) is a sequence of little-endian TLV
-records parsed via :mod:`windowsmaker_mcp.tlv`. Script records hold the source text as a
+records parsed via :mod:`intouch_mcp.tlv`. Script records hold the source text as a
 NUL-terminated CP1252 or UTF-16LE string; the compiled byte code that WindowViewer runs
 sits in separate records (``0x802b``/``0x802c``/``0x802d``) and refers to tags by internal
 index.

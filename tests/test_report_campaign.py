@@ -5,15 +5,15 @@ import random
 
 import pytest
 
-from windowsmaker_mcp import common, winfiles, winobjects
-from windowsmaker_mcp.design import Screen
-from windowsmaker_mcp.engineering import Engineering
-from windowsmaker_mcp.workspace import Workspace
+from intouch_mcp import common, winfiles, winobjects
+from intouch_mcp.design import Screen
+from intouch_mcp.engineering import Engineering
+from intouch_mcp.workspace import Workspace
 
 
 def _seeds():
-    start = int(os.getenv('WM_AUDIT_FIRST', '0'))
-    size = int(os.getenv('WM_AUDIT_SIZE', '3'))
+    start = int(os.getenv('INTOUCH_AUDIT_FIRST', '0'))
+    size = int(os.getenv('INTOUCH_AUDIT_SIZE', '3'))
     if start < 0 or not 1 <= size <= 100:
         raise ValueError('Invalid campaign batch')
     return range(start, start + size)

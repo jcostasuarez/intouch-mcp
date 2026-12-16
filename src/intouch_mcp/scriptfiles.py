@@ -3,11 +3,11 @@
 Supports InTouch 2012 (10.5 / 10.6, format 2020) and InTouch 2017 (17.x, format 2160)
 working copies with zero WindowMaker / Win32 / UAC invocations:
 
-* Lossless metadata editing built on :mod:`windowsmaker_mcp.tlv` that preserves every
+* Lossless metadata editing built on :mod:`intouch_mcp.tlv` that preserves every
   compiled bytecode record (``0x802B``, ``0x802C``, ``0x802D``) and every untouched TLV
   record **byte-for-byte** (verified both before and after atomic writes, and re-parsed
-  via :func:`windowsmaker_mcp.binscripts.read_all`).
-* 100% offline full-body script editing via :mod:`windowsmaker_mcp.qscript` + ``tagname.x``
+  via :func:`intouch_mcp.binscripts.read_all`).
+* 100% offline full-body script editing via :mod:`intouch_mcp.qscript` + ``tagname.x``
   across ``application`` (``applogic.lgc``), ``condition`` (``*.csc``), ``data_change``
   (``*.dch``), ``key`` (``*.ksc``), ``quickfunction`` (``*.nmd``, parameterless), and
   ``window`` (``win*.win`` header scripts, preserving the object section byte-for-byte
@@ -26,7 +26,7 @@ working copies with zero WindowMaker / Win32 / UAC invocations:
   (:func:`plan_offline`), and pre-validated batched execution (:func:`apply_offline_script_ops`).
 
 All TLV record IDs below were verified directly against real InTouch 2012 R2 (10.6)
-and InTouch 2017 (17.x) binary script files as well as :mod:`windowsmaker_mcp.binscripts`.
+and InTouch 2017 (17.x) binary script files as well as :mod:`intouch_mcp.binscripts`.
 """
 from __future__ import annotations
 
@@ -436,7 +436,7 @@ def _upsert_record(
 
 
 def _parse_entry_from_bytes(kind: str, filename: str, data: bytes) -> dict:
-    """Parse ``data`` using :mod:`windowsmaker_mcp.binscripts` parsers."""
+    """Parse ``data`` using :mod:`intouch_mcp.binscripts` parsers."""
     flatten = getattr(binscripts, 'flatten_record', binscripts._flatten_record)
     items: list[tuple[int, bytes]] = []
     for rec in tlv.iter_records(data, stop_at_sentinel=True, strict=True):
@@ -1153,7 +1153,7 @@ def edit_script_body_bytes(
     """Compile and splice script body/expression slot(s) offline into binary script or ``.win`` bytes.
 
     Updates ONLY the targeted slot(s) (re-compiling their ``0x802C``/``0x802B``/``0x802D``
-    bytecode via :mod:`windowsmaker_mcp.qscript`) and optional trigger/metadata while
+    bytecode via :mod:`intouch_mcp.qscript`) and optional trigger/metadata while
     preserving every untouched slot's source & compiled bytecode **byte-for-byte**.
 
     Raises :class:`qscript.UnsupportedQuickScriptError` if any edited body/expression/trigger
@@ -1589,7 +1589,7 @@ def update_script_metadata(
 
     Preserves every ``0x802B``/``0x802C``/``0x802D`` compiled bytecode record byte-for-byte,
     writes atomically via sibling temp file + ``os.replace``, and verifies re-parse via
-    :func:`windowsmaker_mcp.binscripts.read_all`.
+    :func:`intouch_mcp.binscripts.read_all`.
     """
     app_path = _ensure_app_dir(app)
     _validate_kind(kind, allowed=ALL_SCRIPT_KINDS, context='metadata update')
@@ -2058,7 +2058,7 @@ def create_script(
     """Create a brand-new ``condition`` (``*.csc``) or ``data_change`` (``*.dch``) script 100% offline.
 
     Allocates the next unused 8-digit numbered filename via :func:`next_script_number`,
-    compiles all expressions/bodies with :mod:`windowsmaker_mcp.qscript`, writes atomically,
+    compiles all expressions/bodies with :mod:`intouch_mcp.qscript`, writes atomically,
     and verifies re-parse through :func:`binscripts.read_all` and
     :func:`bytecode.inspect_bytecode_tag_refs`.
     """
@@ -2532,7 +2532,7 @@ def classify_script_edits(
       be mixed with explicit offline actions.
     * When ``has_tagname_x=True``: legacy body-edit dicts AND explicit ``set_body`` /
       ``create`` actions route to ``'offline'`` whenever every body/expression compiles
-      cleanly with :mod:`windowsmaker_mcp.qscript`, and can be freely mixed with
+      cleanly with :mod:`intouch_mcp.qscript`, and can be freely mixed with
       ``update_metadata``, ``duplicate``, ``delete``, and ``substitute_tags``.
     * When ``tag_by_name`` is provided and any edit hits
       :class:`qscript.UnsupportedQuickScriptError`: classifies as ``'windowmaker'``

@@ -1,4 +1,4 @@
-"""Tests for the pure-Python offline window file & index engine (src/windowsmaker_mcp/winfiles.py)."""
+"""Tests for the pure-Python offline window file & index engine (src/intouch_mcp/winfiles.py)."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -6,7 +6,7 @@ import struct
 
 import pytest
 
-from windowsmaker_mcp import binscripts, common, resolution, tlv, winfiles
+from intouch_mcp import binscripts, common, resolution, tlv, winfiles
 
 
 def _build_rich_win(
@@ -609,7 +609,7 @@ def test_error_malformed_win_and_invalid_batch_specs(tmp_path):
 
 
 def test_window_type_read_edit_idempotency_and_validation(tmp_path):
-    from windowsmaker_mcp import windows
+    from intouch_mcp import windows
 
     full_bytes, tail_bytes = _build_rich_win(title='Alarms', width=1920, height=880)
     # Seed initial 0x1E = 42 (Popup) before the object tail.

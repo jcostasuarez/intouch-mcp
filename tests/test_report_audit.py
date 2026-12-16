@@ -9,10 +9,10 @@ from test_archestra_and_copy import _archestra_win_obj, _build_structured_arches
 from test_controls_and_trends import _build_activex_ocxgot_obj, _build_wincontrol_wc_obj, _rect_obj
 from test_engineering import engineering  # noqa: F401
 from test_workspace import workspace  # noqa: F401
-from windowsmaker_mcp import common, native_report, report_audit, windows, winobjects as wo
-from windowsmaker_mcp import engineering as module
-from windowsmaker_mcp.engineering import Engineering
-from windowsmaker_mcp.workspace import Workspace
+from intouch_mcp import common, native_report, report_audit, windows, winobjects as wo
+from intouch_mcp import engineering as module
+from intouch_mcp.engineering import Engineering
+from intouch_mcp.workspace import Workspace
 
 
 def test_preflight_identifies_embedded_controls_and_bounds(tmp_path, make_intouch_project, no_windowmaker):

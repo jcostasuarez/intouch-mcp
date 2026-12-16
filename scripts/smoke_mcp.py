@@ -25,7 +25,7 @@ EXPECTED_TOOLS = {
 async def main():
     args = project_args(__doc__.splitlines()[0])
     params = StdioServerParameters(command=sys.executable, args=[
-        '-m', 'windowsmaker_mcp.server', '--offline-only', '--workspace', args.workspace, '--project', args.project])
+        '-m', 'intouch_mcp.server', '--offline-only', '--workspace', args.workspace, '--project', args.project])
     async with Client(params, raise_exceptions=False, read_timeout_seconds=30) as client:
         names = {tool.name for tool in (await client.list_tools()).tools}
         missing = EXPECTED_TOOLS - names

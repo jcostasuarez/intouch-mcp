@@ -14,7 +14,7 @@ import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
-from windowsmaker_mcp.common import exclusive_file, is_link, read_json, write_json  # noqa: E402
+from intouch_mcp.common import exclusive_file, is_link, read_json, write_json  # noqa: E402
 
 TEST = 'tests/test_report_campaign.py'
 BATCH = 36
@@ -26,7 +26,7 @@ def now():
 
 
 def revision():
-    files = [ROOT / TEST, ROOT / 'tests/conftest.py', *sorted((ROOT / 'src/windowsmaker_mcp').glob('*.py'))]
+    files = [ROOT / TEST, ROOT / 'tests/conftest.py', *sorted((ROOT / 'src/intouch_mcp').glob('*.py'))]
     digest = hashlib.sha256()
     for item in files:
         digest.update(item.name.encode() + hashlib.sha256(item.read_bytes()).digest())
@@ -34,7 +34,7 @@ def revision():
 
 
 def run_batch(start, count, log, xml):
-    env = {**os.environ, 'WM_AUDIT_FIRST': str(start), 'WM_AUDIT_SIZE': str(count),
+    env = {**os.environ, 'INTOUCH_AUDIT_FIRST': str(start), 'INTOUCH_AUDIT_SIZE': str(count),
            'PYTEST_DISABLE_PLUGIN_AUTOLOAD': '1', 'PYTEST_ADDOPTS': ''}
     command = [sys.executable, '-B', '-m', 'pytest', '-p', 'no:cacheprovider', '-x', '-q',
                '--tb=short', '--junitxml', str(xml), TEST]

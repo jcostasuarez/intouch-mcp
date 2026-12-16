@@ -2,12 +2,11 @@
   "mcpServers": {
     "intouch-mcp": {
       "type": "stdio",
-      "command": "C:\\path\\to\\intouch-mcp\\.venv\\Scripts\\intouch-mcp.exe",
+      "command": "C:\\tools\\intouch-mcp\\intouch-mcp.exe",
       "args": [
         "--offline-only",
         "--workspace", "C:\\MCP\\workspace",
-        "--project", "C:\\path\\to\\InTouch\\Application",
-        "--wm-exe", "C:\\Program Files (x86)\\Wonderware\\InTouch\\wm.exe"
+        "--project", "C:\\InTouch\\Demo"
       ]
     }
   }

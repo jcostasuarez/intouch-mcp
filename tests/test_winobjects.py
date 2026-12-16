@@ -1,4 +1,4 @@
-"""Synthetic unit tests for windowsmaker_mcp.winobjects (2012 & 2017 .win engine)."""
+"""Synthetic unit tests for intouch_mcp.winobjects (2012 & 2017 .win engine)."""
 from __future__ import annotations
 
 import json
@@ -8,11 +8,11 @@ import xml.etree.ElementTree as ET
 
 import pytest
 
-from windowsmaker_mcp import bytecode
-from windowsmaker_mcp import qscript
-from windowsmaker_mcp import tlv
-from windowsmaker_mcp import windows as wnd
-from windowsmaker_mcp import winobjects as wo
+from intouch_mcp import bytecode
+from intouch_mcp import qscript
+from intouch_mcp import tlv
+from intouch_mcp import windows as wnd
+from intouch_mcp import winobjects as wo
 
 
 # ------------------------------------------------------------------ synthetic binary builders

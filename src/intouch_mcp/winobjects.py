@@ -5,7 +5,7 @@ binary ``.win`` window files without launching WindowMaker, DBDump, DBLoad, or U
 
 Binary container format:
 * Standard little-endian TLV records ``[total_size: u32][rid: u32][count: u32][body]``
-  (parsed via :mod:`windowsmaker_mcp.tlv`) PLUS two verified inline binary escapes:
+  (parsed via :mod:`intouch_mcp.tlv`) PLUS two verified inline binary escapes:
   1. Immediately after ``rid=0x00D0`` (``<I`` length), ``dib_len`` raw bytes of an
      inline Win32 DIB (``BITMAPINFOHEADER`` + palette/masks + pixel data).
   2. Immediately after ``rid=0x00E2`` (``'ocxgot'``, ``'wc'``, ``'wzalmobj'``, ...),

@@ -5,7 +5,7 @@ import struct
 
 import pytest
 
-from windowsmaker_mcp import bytecode, qscript, tlv, winobjects as wo
+from intouch_mcp import bytecode, qscript, tlv, winobjects as wo
 
 
 # ------------------------------------------------------------------ synthetic binary builders

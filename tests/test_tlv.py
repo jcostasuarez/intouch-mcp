@@ -1,4 +1,4 @@
-"""Tests for the unified lossless binary TLV engine (src/windowsmaker_mcp/tlv.py)."""
+"""Tests for the unified lossless binary TLV engine (src/intouch_mcp/tlv.py)."""
 from __future__ import annotations
 
 import io
@@ -6,7 +6,7 @@ import struct
 
 import pytest
 
-from windowsmaker_mcp import tlv
+from intouch_mcp import tlv
 
 
 def _raw_leaf(rid: int, payload: bytes, trailing: bytes = b'') -> bytes:
