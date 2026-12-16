@@ -5,6 +5,9 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "windowsmaker-mcp"
 version = "0.1.0"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 description = "Offline-first local MCP server for engineering and designing Wonderware InTouch 2012 (10.5/10.6) and 2017 (17.x) applications"
 requires-python = ">=3.11"
 dependencies = [
@@ -13,6 +16,10 @@ dependencies = [
     # win32api/win32gui/win32com: native launches, UAC and the WindowMaker UI driver.
     "pywin32>=306; sys_platform == 'win32'",
 ]
+
+[project.urls]
+Repository = "https://github.com/jcostasuarez/intouch-mcp"
+Issues = "https://github.com/jcostasuarez/intouch-mcp/issues"
 
 [project.optional-dependencies]
 test = ["pytest>=9,<10"]

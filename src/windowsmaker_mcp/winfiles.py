@@ -91,8 +91,8 @@ def window_file_path(app: Path, number: int) -> Path:
 def validate_window_name(name: str, *, encoding: str | None = 'cp1252') -> str:
     """Validate an InTouch window title for offline operations via :func:`common.check_window_name`.
 
-    Allows 1-32 CP1252 characters (including Spanish/European accents such as
-    ``Navegación`` and ``Clasificación``) while rejecting control characters, quotes,
+    Allows 1-32 CP1252 characters (including accented titles such as
+    ``Café Menu`` and ``Café Grades``) while rejecting control characters, quotes,
     path separators, wildcards, and edge whitespace. When ``encoding`` is provided
     (default ``'cp1252'``), also verifies that ``name`` can be encoded cleanly in that
     target encoding.

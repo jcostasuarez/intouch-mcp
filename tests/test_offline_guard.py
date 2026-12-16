@@ -966,7 +966,7 @@ def test_wave5_offline_graphic_create_replace_and_cp1252_titles_across_releases(
     release, no_windowmaker, make_intouch_project, monkeypatch
 ):
     """Wave 5 end-to-end: pure-graphic create_screen -> prepare_window_changes -> apply_window_changes
-    (create & replace, including Spanish CP1252 titles Navegación / Clasificación) runs 100% offline
+    (create & replace, including accented CP1252 titles Café Menu / Café Grades) runs 100% offline
     with wm_exe=None across 10.5, 10.6, and 17.3, while scripted/linked screens route to windowmaker."""
     from windowsmaker_mcp import binscripts, winobjects
 
@@ -1010,17 +1010,17 @@ def test_wave5_offline_graphic_create_replace_and_cp1252_titles_across_releases(
         copy_id = copy['copy_id']
         app = Path(copy['project_path'])
 
-        # 1. Pure graphic screen with Spanish CP1252 title 'Navegación' -> 100% offline create!
+        # 1. Pure graphic screen with accented CP1252 title 'Café Menu' -> 100% offline create!
         nav_screen = call('create_screen', {'screen': {
-            'title': 'Navegación',
-            'comment': 'Menú principal',
+            'title': 'Café Menu',
+            'comment': 'Main menu',
             'width': 800,
             'height': 600,
             'background': '#102030',
             'objects': [
                 {'id': 'bg', 'kind': 'rectangle', 'x': 10, 'y': 10, 'width': 780, 'height': 60, 'fill': '#17263D'},
-                {'id': 'hdr', 'kind': 'text', 'x': 24, 'y': 20, 'width': 300, 'height': 32, 'text': 'Clasificación', 'bold': True},
-                {'id': 'btn', 'kind': 'button', 'x': 24, 'y': 90, 'width': 140, 'height': 36, 'text': 'Aceptar'},
+                {'id': 'hdr', 'kind': 'text', 'x': 24, 'y': 20, 'width': 300, 'height': 32, 'text': 'Café Grades', 'bold': True},
+                {'id': 'btn', 'kind': 'button', 'x': 24, 'y': 90, 'width': 140, 'height': 36, 'text': 'Accept'},
             ],
         }})
         create_patch = call('prepare_window_changes', {
@@ -1030,7 +1030,7 @@ def test_wave5_offline_graphic_create_replace_and_cp1252_titles_across_releases(
         assert create_patch['execution_mode'] == 'offline'
         assert create_patch['commands'] == []
         assert create_patch['offline_create_reasons'] == {}
-        assert 'Navegación' in create_patch['expected']
+        assert 'Café Menu' in create_patch['expected']
 
         create_task = call('apply_window_changes', {'copy_id': copy_id, 'patch_id': create_patch['patch_id']})
         assert create_task['status'] == 'verified'
@@ -1040,27 +1040,27 @@ def test_wave5_offline_graphic_create_replace_and_cp1252_titles_across_releases(
 
         created_file = app / create_task['applied'][0]['file']
         meta = binscripts.read_win_metadata(created_file)
-        assert meta['title'] == 'Navegación'
-        assert meta['comment'] == 'Menú principal'
+        assert meta['title'] == 'Café Menu'
+        assert meta['comment'] == 'Main menu'
         assert meta['bg_color'] == '#102030'
         assert (meta['width'], meta['height']) == (800, 600)
         doc = winobjects.parse_win(created_file.read_bytes())
         assert len(doc.objects) == 3
 
-        # 2. Offline replace (same title + different title) + Spanish rename/duplicate/update_properties
+        # 2. Offline replace (same title + different title) + accented titles in rename/duplicate/update_properties
         nav_v2 = call('create_screen', {'screen': {
-            'title': 'Navegación',
-            'comment': 'Versión 2',
+            'title': 'Café Menu',
+            'comment': 'Version 2',
             'width': 900,
             'height': 640,
             'background': '#223344',
             'objects': [
-                {'id': 'lbl', 'kind': 'text', 'x': 20, 'y': 20, 'width': 200, 'height': 30, 'text': 'Actualizado'},
+                {'id': 'lbl', 'kind': 'text', 'x': 20, 'y': 20, 'width': 200, 'height': 30, 'text': 'Updated'},
             ],
         }})
         clasif_screen = call('create_screen', {'screen': {
-            'title': 'Clasificación',
-            'comment': 'Reemplazo de Detail',
+            'title': 'Café Grades',
+            'comment': 'Replacement for Detail',
             'width': 640,
             'height': 480,
             'background': '#334455',
@@ -1071,24 +1071,24 @@ def test_wave5_offline_graphic_create_replace_and_cp1252_titles_across_releases(
         batch_patch = call('prepare_window_changes', {
             'copy_id': copy_id,
             'changes': [
-                {'action': 'replace', 'window': 'Navegación', 'screen_id': nav_v2['screen_id']},
+                {'action': 'replace', 'window': 'Café Menu', 'screen_id': nav_v2['screen_id']},
                 {'action': 'replace', 'window': 'Detail', 'screen_id': clasif_screen['screen_id']},
-                {'action': 'duplicate', 'window': 'Clasificación', 'new_name': 'Producción'},
-                {'action': 'update_properties', 'window': 'Producción', 'properties': {'comment': 'Copia española'}},
+                {'action': 'duplicate', 'window': 'Café Grades', 'new_name': 'Production – A'},
+                {'action': 'update_properties', 'window': 'Production – A', 'properties': {'comment': 'Café copy'}},
             ],
         })
         assert batch_patch['execution_mode'] == 'offline'
-        assert set(batch_patch['expected']) == {'Main', 'Navegación', 'Clasificación', 'Producción'}
+        assert set(batch_patch['expected']) == {'Main', 'Café Menu', 'Café Grades', 'Production – A'}
 
         batch_task = call('apply_window_changes', {'copy_id': copy_id, 'patch_id': batch_patch['patch_id']})
         assert batch_task['status'] == 'verified'
         assert batch_task['execution_mode'] == 'offline'
         assert batch_task['verification']['verified'] is True
 
-        # Offline report reads all Spanish-titled newly created/replaced windows cleanly!
+        # Offline report reads all accented newly created/replaced windows cleanly!
         rep = call('export_window_report', {'copy_id': copy_id})
         assert rep['status'] == 'verified'
-        assert {'Main', 'Navegación', 'Clasificación', 'Producción'} == set(rep['windows'])
+        assert {'Main', 'Café Menu', 'Café Grades', 'Production – A'} == set(rep['windows'])
 
         # 3. Screen using unverified UserInput link still routes cleanly to 'windowmaker' with offline_create_reasons!
         unverified_screen = call('create_screen', {'screen': {
@@ -1236,7 +1236,7 @@ def test_wave5_offline_substitute_tags_and_script_ops_across_releases(
             'copy_id': copy_id,
             'edits': [
                 {'action': 'update_metadata', 'kind': 'condition', 'name': 'TagA2',
-                 'comment': 'Condición actualizada', 'while_true_ms': 250},
+                 'comment': 'Updated condition', 'while_true_ms': 250},
                 {'action': 'update_metadata', 'kind': 'application', 'every_ms': 750},
                 {'action': 'duplicate', 'kind': 'quickfunction', 'name': 'CalcScale', 'new_name': 'CalcScaleV2'},
                 {'action': 'delete', 'kind': 'data_change', 'name': 'TagA2'},
@@ -1256,7 +1256,7 @@ def test_wave5_offline_substitute_tags_and_script_ops_across_releases(
 
         final_scripts = binscripts.read_all(app)
         assert final_scripts['errors'] == []
-        assert final_scripts['condition'][0]['comment'] == 'Condición actualizada'
+        assert final_scripts['condition'][0]['comment'] == 'Updated condition'
         assert final_scripts['condition'][0]['while_true_ms'] == 250
         assert final_scripts['application']['while_running_ms'] == 750
         assert sorted(q['name'] for q in final_scripts['quickfunction']) == ['CalcScale', 'CalcScaleV2']
@@ -1375,8 +1375,8 @@ def test_wave6_offline_linked_scripted_windows_across_releases(
 
         # 1. Linked + scripted screen -> 100% offline create!
         linked_screen = call('create_screen', {'screen': {
-            'title': 'BombaCtrl',
-            'comment': 'Control de bomba',
+            'title': 'PumpCtrl',
+            'comment': 'Pump control',
             'width': 900,
             'height': 600,
             'background': '#101820',
@@ -1396,9 +1396,9 @@ def test_wave6_offline_linked_scripted_windows_across_releases(
                 {'id': 'val_disc', 'kind': 'text', 'x': 370, 'y': 20, 'width': 100, 'height': 24,
                  'text': 'Off', 'tag': 'TagA', 'value_type': 'discrete'},
                 {'id': 'btn_act', 'kind': 'button', 'x': 20, 'y': 80, 'width': 140, 'height': 36,
-                 'text': 'Arrancar', 'on_left_up': 'TagA = 1;\r\nTagB = 10;', 'disabled_when': 'TagA == 1'},
+                 'text': 'Start', 'on_left_up': 'TagA = 1;\r\nTagB = 10;', 'disabled_when': 'TagA == 1'},
                 {'id': 'btn_nav', 'kind': 'button', 'x': 180, 'y': 80, 'width': 140, 'height': 36,
-                 'text': 'Volver', 'show_window': 'Main'},
+                 'text': 'Back', 'show_window': 'Main'},
             ],
         }})
 
@@ -1443,7 +1443,7 @@ def test_wave6_offline_linked_scripted_windows_across_releases(
         # Verify window header scripts round-trip through binscripts.read_all
         scripts = binscripts.read_all(app)
         assert scripts['errors'] == []
-        win_entry = next(w for w in scripts['window'] if w['window'] == 'BombaCtrl')
+        win_entry = next(w for w in scripts['window'] if w['window'] == 'PumpCtrl')
         assert win_entry['on_show'] == 'TagB = 1;'
         assert 'TagB = TagB + 1;' in win_entry['while_showing']
         assert win_entry['on_hide'] == 'TagB = 0;'

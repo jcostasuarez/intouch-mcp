@@ -121,14 +121,14 @@ def test_success_is_only_in_disposable_copy(workspace, monkeypatch):
 
 def test_hide_window_targets_are_required_and_resolved(workspace):
     from windowsmaker_mcp.design import Graphic, popup_window
-    close_other = Graphic(id='back', kind='button', x=10, y=10, width=80, height=30, text='Volver', hide_window='Existing')
-    saved = workspace.save(popup_window('Detalle', 300, 150, [close_other]))
+    close_other = Graphic(id='back', kind='button', x=10, y=10, width=80, height=30, text='Back', hide_window='Existing')
+    saved = workspace.save(popup_window('Details', 300, 150, [close_other]))
     assert saved['required_windows'] == ['Existing']
     assert saved['window'] == {'type': 'Popup', 'left': 490, 'top': 309, 'width': 300, 'height': 150}
-    assert workspace.prepare(saved['screen_id'], str(workspace.projects[0]))['title'] == 'Detalle'
+    assert workspace.prepare(saved['screen_id'], str(workspace.projects[0]))['title'] == 'Details'
     with pytest.raises(ValueError, match='blank application'):
         workspace.prepare(saved['screen_id'], None)
-    missing = workspace.save(popup_window('Detalle', 300, 150, [close_other.model_copy(update={'hide_window': 'Gone'})]))
+    missing = workspace.save(popup_window('Details', 300, 150, [close_other.model_copy(update={'hide_window': 'Gone'})]))
     with pytest.raises(ValueError, match='Gone'):
         workspace.prepare(missing['screen_id'], str(workspace.projects[0]))
 

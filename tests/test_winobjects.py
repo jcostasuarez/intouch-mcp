@@ -766,14 +766,14 @@ def test_substitute_strings_captions_and_tooltips_and_cp1252_validation():
     # Whole-window substring replacement updates both captions AND 131B tooltips (preserving 131B len)
     updated_all, info_all = wo.apply_object_ops_bytes(
         raw,
-        [{'op': 'substitute_strings', 'replacements': {'Motor_A': 'Bomba_1 °C'}}],
+        [{'op': 'substitute_strings', 'replacements': {'Motor_A': 'Pump_1 °C'}}],
     )
     doc_all = wo.parse_win(updated_all)
     assert info_all['results'][0]['changed_records'] == 4  # 2 captions + 2 tooltips
-    assert doc_all.objects[0].caption == 'Bomba_1 °C Status'
-    assert doc_all.objects[0].tooltip == 'Bomba_1 °C tip'
-    assert doc_all.objects[1].caption == 'Bomba_1 °C'
-    assert doc_all.objects[1].tooltip == 'Bomba_1 °C tooltip'
+    assert doc_all.objects[0].caption == 'Pump_1 °C Status'
+    assert doc_all.objects[0].tooltip == 'Pump_1 °C tip'
+    assert doc_all.objects[1].caption == 'Pump_1 °C'
+    assert doc_all.objects[1].tooltip == 'Pump_1 °C tooltip'
     # Verify 131-byte fixed tooltip payload length preserved!
     tt_rec = next(r for r in doc_all.objects[1].link_records if isinstance(r, tlv.TlvRecord) and r.rid == wo.RID_TOOLTIP)
     assert len(tt_rec.payload) == 131
@@ -1248,24 +1248,24 @@ def test_set_tooltip_add_update_and_clear_offline():
 
     # 1. Add tooltip to object with no existing links
     raw1, s1 = wo.apply_object_ops_bytes(
-        raw, [{'op': 'set_tooltip', 'object_index': 0, 'tooltip': 'Primera descripción'}]
+        raw, [{'op': 'set_tooltip', 'object_index': 0, 'tooltip': 'First description – A'}]
     )
     assert s1['changed'] is True
     assert s1['results'][0]['before'] is None
-    assert s1['results'][0]['after'] == 'Primera descripción'
+    assert s1['results'][0]['after'] == 'First description – A'
     d1 = wo.parse_win(raw1)
-    assert d1.objects[0].tooltip == 'Primera descripción'
+    assert d1.objects[0].tooltip == 'First description – A'
     assert d1.objects[0].links[0]['type'] == 'Tooltip'
     uid1 = next(r.payload for r in d1.objects[0].link_records if r.rid == 0x804A)
 
     # 2. Update tooltip in place (preserves original 0x804A ID)
     raw2, s2 = wo.apply_object_ops_bytes(
-        raw1, [{'op': 'set_tooltip', 'object_index': 0, 'tooltip': 'Descripción actualizada'}]
+        raw1, [{'op': 'set_tooltip', 'object_index': 0, 'tooltip': 'Updated description – B'}]
     )
-    assert s2['results'][0]['before'] == 'Primera descripción'
-    assert s2['results'][0]['after'] == 'Descripción actualizada'
+    assert s2['results'][0]['before'] == 'First description – A'
+    assert s2['results'][0]['after'] == 'Updated description – B'
     d2 = wo.parse_win(raw2)
-    assert d2.objects[0].tooltip == 'Descripción actualizada'
+    assert d2.objects[0].tooltip == 'Updated description – B'
     uid2 = next(r.payload for r in d2.objects[0].link_records if r.rid == 0x804A)
     assert uid2 == uid1
 

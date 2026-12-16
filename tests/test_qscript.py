@@ -108,9 +108,9 @@ def test_compile_literals():
     assert c_real.stream2 == b'\x0E' + struct.pack('<f', 3.25) + b'\x08'
     _assert_roundtrip(c_real)
 
-    # String literal with CP1252 Spanish accent, Windows backslash, and escaped quote
-    c_str = compile_expression(r'"C:\Data\Señal \"OK\""', tags)
-    expected_bytes = 'C:\\Data\\Señal "OK"'.encode('cp1252') + b'\x00'
+    # String literal with CP1252 accent, Windows backslash, and escaped quote
+    c_str = compile_expression(r'"C:\Data\CaféSignal \"OK\""', tags)
+    expected_bytes = 'C:\\Data\\CaféSignal "OK"'.encode('cp1252') + b'\x00'
     assert c_str.stream1 == b'\x0F' + expected_bytes + b'\x08'
     assert c_str.stream2 == b'\x0F' + expected_bytes + b'\x08'
     _assert_roundtrip(c_str)
@@ -349,7 +349,7 @@ def test_show_hide_hideself_startapp_and_zero_arg_call():
     tags = _make_tags()
     script = (
         'Hide "Overview";\r\n'
-        'Show "Históricos";\r\n'
+        'Show "Café History";\r\n'
         'StartApp App_Path;\r\n'
         'StartApp "C:\\Tools\\app.exe";\r\n'
         'CALL RefreshData( );\r\n'
@@ -359,7 +359,7 @@ def test_show_hide_hideself_startapp_and_zero_arg_call():
     _assert_roundtrip(c)
     assert c.stream2 == (
         b'\x28\x0FOverview\x00'
-        + b'\x27\x0F' + 'Históricos'.encode('cp1252') + b'\x00'
+        + b'\x27\x0F' + 'Café History'.encode('cp1252') + b'\x00'
         + b'\x30' + struct.pack('<BHH', 0x06, 404, 0)
         + b'\x30\x0FC:\\Tools\\app.exe\x00'
         + b'\x54\x0FRefreshData\x00'
@@ -695,7 +695,7 @@ def test_compile_verified_sql_and_logmessage_builtins():
         'Batch_Count = SQLNumRows(Status_Word);\n'
         'Batch_Count = SQLPrev(Status_Word);\n'
         'Batch_Count = SQLInsert(Status_Word, "WO_Mgm", "Bind_MGM");\n'
-        'Batch_Count = SQLUpdate(Status_Word, "Pesadas_BK", "Bind_BK", "");\n'
+        'Batch_Count = SQLUpdate(Status_Word, "Weights_BK", "Bind_BK", "");\n'
         'LogMessage("OK: " + StringFromIntg(Batch_Count, 10));'
     )
     assert can_compile_script(src, tags) == (True, None)

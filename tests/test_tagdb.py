@@ -127,98 +127,98 @@ def _build_full_sample(tmp_path: Path, *, xdb_signature: bool = True) -> Path:
         # id=2 (slot 1): $Hour system IOInt (ReadOnly)
         _make_slot('$Hour', 0xCB, comment='Hour', scope_byte=0xFF, group_id=0),
         # id=3 (slot 2): custom user AlarmGroup
-        _make_slot('AlarmasPlanta', 0xD9, comment='Grupo de alarmas', group_id=1),
+        _make_slot('PlantAlarms', 0xD9, comment='Alarm group', group_id=1),
         # id=4 (slot 3): deleted slot (non-zero residual bytes)
         _make_slot('OldDeletedTag', 0xD3, comment='Previously deleted', deleted=True, free_next=0),
         # id=5 (slot 4): all-zero empty slot
         bytes(tagdb.SLOT_SIZE),
         # id=6 (slot 5): IODisc ReadOnly=Yes
         _make_slot(
-            'Alarma_Nivel_Bajo', 0xC9, comment='Sensor nivel mínimo en tolva',
+            'Low_Level_Alarm', 0xC9, comment='Low hopper level sensor',
             scope_byte=0x02, group_id=3, flags=tagdb.FLAG_LOGGED,
-            initial_disc=0, alarm_state_byte=0x78, on_msg='ACTIVA', off_msg='NORMAL',
+            initial_disc=0, alarm_state_byte=0x78, on_msg='ACTIVE', off_msg='NORMAL',
             alarm_pri=5, item_name='401001:1',
         ),
         # id=7 (slot 6): IODisc ReadOnly=No
         _make_slot(
-            'Cmd_Bomba_1', 0xCA, comment='Comando marcha bomba',
+            'Cmd_Pump_1', 0xCA, comment='Pump start command',
             scope_byte=0x02, group_id=1, initial_disc=1, alarm_state_byte=0x7A,
             on_msg='ON', off_msg='OFF', item_name='401002:0',
         ),
         # id=8 (slot 7): IOInt ReadOnly=Yes
         _make_slot(
-            'PLC_Estado', 0xCB, comment='Palabra de estado',
+            'PLC_Status', 0xCB, comment='Status word',
             scope_byte=0x02, group_id=1, eng_units='cnt',
             initial_value=0, min_val=0, max_val=65535, min_raw=0, max_raw=65535,
             item_name='402001',
         ),
         # id=9 (slot 8): IOInt ReadOnly=No
         _make_slot(
-            'SP_Velocidad', 0xCC, comment='Consigna velocidad (RPM)',
+            'SP_Speed', 0xCC, comment='Speed setpoint (RPM)',
             scope_byte=0x02, group_id=1, flags=tagdb.FLAG_LOGGED | tagdb.FLAG_RETENTIVE,
             eng_units='RPM', initial_value=500, min_val=-32768, max_val=32767,
             min_raw=-32768, max_raw=32767, item_name='402010',
         ),
         # id=10 (slot 9): IOReal ReadOnly=Yes
         _make_slot(
-            'Presion_Linea', 0xCD, comment='Presión en cañería',
+            'Line_Pressure', 0xCD, comment='Pipe pressure – inlet',
             scope_byte=0x02, group_id=1, eng_units='bar',
             initial_value=1.5, min_val=0.0, max_val=25.0, min_raw=0.0, max_raw=10000.0,
             item_name='403001 F',
         ),
         # id=11 (slot 10): IOReal ReadOnly=No
         _make_slot(
-            'SP_Temperatura', 0xCE, comment='Temperatura objetivo °C',
+            'SP_Temperature', 0xCE, comment='Target temperature °C',
             scope_byte=0x02, group_id=1, eng_units='C',
             initial_value=45.5, min_val=-10.0, max_val=200.0, min_raw=0.0, max_raw=200.0,
             item_name='403005 F',
         ),
         # id=12 (slot 11): IOMsg ReadOnly=Yes
         _make_slot(
-            'PLC_BatchID', 0xCF, comment='Lote actual en PLC',
+            'PLC_BatchID', 0xCF, comment='Current PLC batch',
             scope_byte=0x02, group_id=1, max_length=32, initial_message='INIT',
             item_name='404001-404016 M',
         ),
         # id=13 (slot 12): IOMsg ReadOnly=No
         _make_slot(
-            'PLC_Receta', 0xD0, comment='Nombre receta',
+            'PLC_Recipe', 0xD0, comment='Recipe name',
             scope_byte=0x02, group_id=1, max_length=64, initial_message='STD\\',
             item_name='404020-404030 M',
         ),
         # id=14 (slot 13): MemoryDisc
         _make_slot(
-            'Modo_Automático', 0xD1, comment='Selección automático/manual',
+            'Auto_Mode', 0xD1, comment='Automatic/manual selection',
             group_id=1, flags=tagdb.FLAG_EVENT_LOGGED,
-            initial_disc=0, alarm_state_byte=0x79, on_msg='Automático', off_msg='Manual',
+            initial_disc=0, alarm_state_byte=0x79, on_msg='Automatic', off_msg='Manual',
             alarm_pri=2,
         ),
         # id=15 (slot 14): MemoryInt
         _make_slot(
-            'Contador_Piezas', 0xD3, comment='Piezas producidas',
+            'Part_Count', 0xD3, comment='Parts produced',
             group_id=1, eng_units='u', initial_value=10, min_val=0, max_val=1000,
         ),
-        # id=16 (slot 15): MemoryReal with Spanish CP1252 ñ
+        # id=16 (slot 15): MemoryReal with an accented CP1252 character
         _make_slot(
-            'Tamaño_Lote', 0xD5, comment='Tamaño estándar en ñandú',
+            'Café_BatchSize', 0xD5, comment='Standard size for café blend',
             group_id=1, eng_units='kg', initial_value=12.5, min_val=0.0, max_val=500.0,
         ),
         # id=17 (slot 16): MemoryMsg
         _make_slot(
-            'Operador_Turno', 0xD7, comment='Operador asignado\\',
-            group_id=1, flags=tagdb.FLAG_RETENTIVE, max_length=40, initial_message='Sin asignar',
+            'Shift_Operator', 0xD7, comment='Assigned operator\\',
+            group_id=1, flags=tagdb.FLAG_RETENTIVE, max_length=40, initial_message='Unassigned',
         ),
         # id=18 (slot 17): GroupVar
-        _make_slot('Grupo_Var1', 0xDA, comment='Variable de grupo', group_id=1),
+        _make_slot('Group_Var1', 0xDA, comment='Group variable', group_id=1),
         # id=19 (slot 18): HistoryTrend
-        _make_slot('Tendencia_1', 0xDE, comment='Tendencia histórica', group_id=1),
+        _make_slot('Trend_1', 0xDE, comment='Historical trend', group_id=1),
         # id=20 (slot 19): TagID
-        _make_slot('Ref_TagID', 0xDF, comment='Referencia TagID', group_id=1),
+        _make_slot('Ref_TagID', 0xDF, comment='TagID reference', group_id=1),
         # id=21 (slot 20): IndirectDisc
-        _make_slot('Ind_Disc_1', 0xE0, comment='Indirecto discreto', group_id=1),
+        _make_slot('Ind_Disc_1', 0xE0, comment='Indirect discrete', group_id=1),
         # id=22 (slot 21): IndirectAnalog
-        _make_slot('Ind_Ana_1', 0xE1, comment='Indirecto analógico', group_id=1),
+        _make_slot('Ind_Ana_1', 0xE1, comment='Indirect analog', group_id=1),
         # id=23 (slot 22): IndirectMsg
-        _make_slot('Ind_Msg_1', 0xE2, comment='Indirecto mensaje', group_id=1),
+        _make_slot('Ind_Msg_1', 0xE2, comment='Indirect message', group_id=1),
         # id=24 (slot 23): SuperTag
         _make_slot('Motor1', 0xE3, comment='SuperTag motor', group_id=1),
     ]
@@ -293,25 +293,25 @@ def test_read_tagname_x_all_types_ids_cp1252_and_fields(tmp_path):
     assert hour_tag['read_only'] is True
 
     # IODisc ReadOnly=Yes with custom AlarmGroup resolved from group_id=3
-    iod = res['by_name']['alarma_nivel_bajo']
+    iod = res['by_name']['low_level_alarm']
     assert iod['id'] == 6 and iod['slot_index'] == 5
     assert iod['type'] == 'IODisc'
     assert iod['read_only'] is True
-    assert iod['group'] == 'AlarmasPlanta'
-    assert iod['comment'] == 'Sensor nivel mínimo en tolva'
+    assert iod['group'] == 'PlantAlarms'
+    assert iod['comment'] == 'Low hopper level sensor'
     assert iod['logged'] is True and iod['retentive'] is False
     assert iod['initial_disc'] == 'Off'
     assert iod['alarm_state'] == 'On'
-    assert iod['on_msg'] == 'ACTIVA' and iod['off_msg'] == 'NORMAL'
+    assert iod['on_msg'] == 'ACTIVE' and iod['off_msg'] == 'NORMAL'
     assert iod['alarm_pri'] == 5
     assert iod['item_name'] == '401001:1'
 
     # IODisc ReadOnly=No
-    assert res['by_name']['cmd_bomba_1']['read_only'] is False
-    assert res['by_name']['cmd_bomba_1']['initial_disc'] == 'On'
+    assert res['by_name']['cmd_pump_1']['read_only'] is False
+    assert res['by_name']['cmd_pump_1']['initial_disc'] == 'On'
 
     # IOInt
-    ioi = res['by_name']['sp_velocidad']
+    ioi = res['by_name']['sp_speed']
     assert ioi['type'] == 'IOInt' and ioi['read_only'] is False
     assert ioi['logged'] is True and ioi['retentive'] is True
     assert ioi['eng_units'] == 'RPM'
@@ -321,33 +321,33 @@ def test_read_tagname_x_all_types_ids_cp1252_and_fields(tmp_path):
     assert ioi['item_name'] == '402010'
 
     # IOReal ReadOnly=Yes & No
-    assert res['by_name']['presion_linea']['read_only'] is True
-    assert res['by_name']['sp_temperatura']['read_only'] is False
-    assert res['by_name']['sp_temperatura']['initial_value'] == pytest.approx(45.5)
-    assert res['by_name']['sp_temperatura']['min_eu'] == pytest.approx(-10.0)
-    assert res['by_name']['sp_temperatura']['max_eu'] == pytest.approx(200.0)
+    assert res['by_name']['line_pressure']['read_only'] is True
+    assert res['by_name']['sp_temperature']['read_only'] is False
+    assert res['by_name']['sp_temperature']['initial_value'] == pytest.approx(45.5)
+    assert res['by_name']['sp_temperature']['min_eu'] == pytest.approx(-10.0)
+    assert res['by_name']['sp_temperature']['max_eu'] == pytest.approx(200.0)
 
-    # Spanish CP1252 tagname & comment on MemoryReal
-    mreal = res['by_name']['tamaño_lote']
-    assert mreal['name'] == 'Tamaño_Lote'
-    assert mreal['comment'] == 'Tamaño estándar en ñandú'
+    # accented CP1252 tagname & comment on MemoryReal
+    mreal = res['by_name']['café_batchsize']
+    assert mreal['name'] == 'Café_BatchSize'
+    assert mreal['comment'] == 'Standard size for café blend'
     assert mreal['min_value'] == pytest.approx(0.0)
     assert mreal['max_value'] == pytest.approx(500.0)
 
-    # MemoryDisc with AlarmState='Off' (0x79) & Spanish OnMsg
-    mdisc = res['by_name']['modo_automático']
+    # MemoryDisc with AlarmState='Off' (0x79) & custom OnMsg
+    mdisc = res['by_name']['auto_mode']
     assert mdisc['event_logged'] is True
     assert mdisc['alarm_state'] == 'Off'
-    assert mdisc['on_msg'] == 'Automático'
+    assert mdisc['on_msg'] == 'Automatic'
 
     # MemoryMsg & IOMsg
-    mmsg = res['by_name']['operador_turno']
+    mmsg = res['by_name']['shift_operator']
     assert mmsg['max_length'] == 40
-    assert mmsg['initial_message'] == 'Sin asignar'
+    assert mmsg['initial_message'] == 'Unassigned'
     assert mmsg['retentive'] is True
     assert res['by_name']['plc_batchid']['read_only'] is True
-    assert res['by_name']['plc_receta']['read_only'] is False
-    assert res['by_name']['plc_receta']['item_name'] == '404020-404030 M'
+    assert res['by_name']['plc_recipe']['read_only'] is False
+    assert res['by_name']['plc_recipe']['item_name'] == '404020-404030 M'
 
     # Other canonical sections
     expected_types = {
@@ -390,21 +390,21 @@ def test_export_tagname_x_to_csv_roundtrip_with_parse_dump(tmp_path, no_windowma
     total_records = sum(len(s['records']) for s in parsed.values())
     assert total_records == 20
 
-    # Verify Spanish CP1252, trailing backslash safety, and numeric/IO columns survived!
-    mreal_rec = next(r for r in parsed['MemoryReal']['records'] if r['Name'] == 'Tamaño_Lote')
-    assert mreal_rec['Comment'] == 'Tamaño estándar en ñandú'
+    # Verify accented CP1252, trailing backslash safety, and numeric/IO columns survived!
+    mreal_rec = next(r for r in parsed['MemoryReal']['records'] if r['Name'] == 'Café_BatchSize')
+    assert mreal_rec['Comment'] == 'Standard size for café blend'
     assert mreal_rec['MaxValue'] == '500'
 
-    mmsg_rec = next(r for r in parsed['MemoryMsg']['records'] if r['Name'] == 'Operador_Turno')
-    assert mmsg_rec['Comment'] == 'Operador asignado\\'
+    mmsg_rec = next(r for r in parsed['MemoryMsg']['records'] if r['Name'] == 'Shift_Operator')
+    assert mmsg_rec['Comment'] == 'Assigned operator\\'
     assert mmsg_rec['MaxLength'] == '40'
 
-    iomsg_rec = next(r for r in parsed['IOMsg']['records'] if r['Name'] == 'PLC_Receta')
+    iomsg_rec = next(r for r in parsed['IOMsg']['records'] if r['Name'] == 'PLC_Recipe')
     assert iomsg_rec['InitialMessage'] == 'STD\\'
     assert iomsg_rec['ReadOnly'] == 'No'
 
-    iodisc_rec = next(r for r in parsed['IODisc']['records'] if r['Name'] == 'Alarma_Nivel_Bajo')
-    assert iodisc_rec['Group'] == 'AlarmasPlanta'
+    iodisc_rec = next(r for r in parsed['IODisc']['records'] if r['Name'] == 'Low_Level_Alarm')
+    assert iodisc_rec['Group'] == 'PlantAlarms'
     assert iodisc_rec['ReadOnly'] == 'Yes'
     assert iodisc_rec['ItemName'] == '401001:1'
 
@@ -415,10 +415,10 @@ def test_export_tagname_x_to_csv_roundtrip_with_parse_dump(tmp_path, no_windowma
 
     # engineering.make_patch works directly against the offline-exported CSV (including analog alarms & %/CP1252 names)!
     patch_bytes, review = engineering.make_patch(parsed, [
-        {'section': 'MemoryInt', 'name': 'Contador_Piezas', 'fields': {
+        {'section': 'MemoryInt', 'name': 'Part_Count', 'fields': {
             'MaxValue': '2000', 'HiAlarmState': 'On', 'HiAlarmValue': '1500', 'HiAlarmPri': '500',
         }},
-        {'section': 'MemoryReal', 'name': 'Batch%Conc', 'fields': {'Comment': 'Concentración'}},
+        {'section': 'MemoryReal', 'name': 'Batch%Conc', 'fields': {'Comment': 'Concentration – %'}},
     ])
     assert b':MemoryInt,MaxValue,HiAlarmState,HiAlarmValue,HiAlarmPri' in patch_bytes
     assert b'Batch%Conc' in patch_bytes
@@ -459,26 +459,26 @@ def test_validate_patch_offline_valid_changes(tmp_path, no_windowmaker):
         # DBDump-style create (omitted action)
         {
             'section': 'MemoryInt',
-            'name': 'Nuevo_Tag_1',
+            'name': 'New_Tag_1',
             'fields': {'MinValue': '0', 'MaxValue': '500', 'InitialValue': '25', 'Comment': 'OK'},
         },
-        # Explicit create with Spanish CP1252 and SuperTag member separator
+        # Explicit create with accented CP1252 and SuperTag member separator
         {
             'action': 'create',
             'section': 'IOReal',
-            'name': 'Cañería\\Presión%',
+            'name': 'CaféLine\\CaféPressure%',
             'fields': {'MinEU': '0', 'MaxEU': '10.5', 'MinRaw': '0', 'MaxRaw': '4095', 'InitialValue': '2.5'},
         },
         # Explicit modify existing tag (case-insensitive match)
         {
             'action': 'modify',
-            'name': 'contador_piezas',
+            'name': 'part_count',
             'fields': {'MaxValue': '5000', 'InitialValue': '100'},
         },
         # Explicit delete existing tag (produces cross-ref warning, still valid)
         {
             'action': 'delete',
-            'name': 'Grupo_Var1',
+            'name': 'Group_Var1',
         },
     ])
     assert res['valid'] is True
@@ -502,12 +502,12 @@ def test_validate_patch_offline_rejects_name_system_duplicate_and_type_errors(tm
         # New '$' tag creation blocked
         {'action': 'create', 'section': 'MemoryDisc', 'name': '$CustomSys', 'fields': {}},
         # Type change on existing tag
-        {'section': 'MemoryReal', 'name': 'Contador_Piezas', 'fields': {'MaxValue': '100'}},
+        {'section': 'MemoryReal', 'name': 'Part_Count', 'fields': {'MaxValue': '100'}},
         # Duplicate change (case-insensitive)
         {'section': 'MemoryInt', 'name': 'DupTag', 'fields': {}},
         {'section': 'MemoryInt', 'name': 'duptag', 'fields': {}},
         # Create already-existing tag
-        {'action': 'create', 'section': 'MemoryInt', 'name': 'Contador_Piezas', 'fields': {}},
+        {'action': 'create', 'section': 'MemoryInt', 'name': 'Part_Count', 'fields': {}},
         # Modify non-existent tag
         {'action': 'modify', 'section': 'MemoryInt', 'name': 'DoesNotExist', 'fields': {'Comment': 'x'}},
         # Delete non-existent tag
@@ -530,7 +530,7 @@ def test_validate_patch_offline_rejects_name_system_duplicate_and_type_errors(tm
 
 def test_validate_patch_offline_numeric_ranges_and_existing_bound_merge(tmp_path):
     app = _build_full_sample(tmp_path)
-    # Contador_Piezas in tagname.x has initial_value=10, min_value=0, max_value=1000.
+    # Part_Count in tagname.x has initial_value=10, min_value=0, max_value=1000.
     res = tagdb.validate_patch_offline(app, [
         # MinValue > MaxValue
         {'section': 'MemoryInt', 'name': 'BadMemRange', 'fields': {'MinValue': '100', 'MaxValue': '10'}},
@@ -544,16 +544,16 @@ def test_validate_patch_offline_numeric_ranges_and_existing_bound_merge(tmp_path
             'name': 'BadInit',
             'fields': {'MinValue': '0', 'MaxValue': '100', 'InitialValue': '150'},
         },
-        # Partial modify on existing Contador_Piezas: raising MinValue to 50 puts existing InitialValue (10) out of range!
+        # Partial modify on existing Part_Count: raising MinValue to 50 puts existing InitialValue (10) out of range!
         {
             'action': 'modify',
-            'name': 'Contador_Piezas',
+            'name': 'Part_Count',
             'fields': {'MinValue': '50'},
         },
-        # Partial modify on existing Contador_Piezas: setting MaxValue to -5 violates MinValue (0) <= MaxValue (-5)!
+        # Partial modify on existing Part_Count: setting MaxValue to -5 violates MinValue (0) <= MaxValue (-5)!
         {
             'action': 'modify',
-            'name': 'SP_Velocidad',
+            'name': 'SP_Speed',
             'fields': {'MinEU': '40000'},  # > existing MaxEU (32767)
         },
         # Non-finite / invalid numeric string

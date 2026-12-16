@@ -18,7 +18,7 @@ from windowsmaker_mcp.common import exclusive_file, is_link, read_json, write_js
 
 TEST = 'tests/test_report_campaign.py'
 BATCH = 36
-OUT = ROOT / 'work' / 'auditoria-mcp' / 'campana'
+OUT = ROOT / 'work' / 'mcp-audit' / 'campaign'
 
 
 def now():
@@ -57,10 +57,10 @@ def run(total, hours):
         if is_link(path):
             raise ValueError('Unsafe campaign directory')
         path.mkdir(exist_ok=True)
-    checkpoint = OUT / 'estado.json'
+    checkpoint = OUT / 'state.json'
     if is_link(checkpoint):
         raise ValueError('Unsafe checkpoint')
-    with exclusive_file(OUT / 'campana.lock', 'Offline campaign'):
+    with exclusive_file(OUT / 'campaign.lock', 'Offline campaign'):
         state = read_json(checkpoint) if checkpoint.exists() else {
             'started': now(), 'next_seed': 0, 'passed': 0, 'batches': 0, 'versions': [], 'active_seconds': 0,
         }
@@ -80,7 +80,7 @@ def run(total, hours):
 
         try:
             while state['next_seed'] < total:
-                if (OUT / 'PAUSA').exists() or state['active_seconds'] >= hours * 3600:
+                if (OUT / 'PAUSE').exists() or state['active_seconds'] >= hours * 3600:
                     state['status'] = 'paused'
                     break
                 if shutil.disk_usage(OUT).free < 2 * 1024 ** 3:

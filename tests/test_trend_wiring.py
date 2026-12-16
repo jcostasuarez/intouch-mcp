@@ -143,7 +143,7 @@ def test_prepare_window_patch_emits_modern_galaxy_warning_for_archestra_symbol(t
                 y=60,
                 width=900,
                 height=520,
-                custom_property_overrides={'Pen1': 'InTouch:Temperatura'},
+                custom_property_overrides={'Pen1': 'InTouch:Temperature'},
             ),
         ],
     )

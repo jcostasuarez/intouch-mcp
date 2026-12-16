@@ -102,7 +102,7 @@ def _build_rich_win(
     ],
 )
 def test_index_file_lossless_roundtrip_and_common_compat(tmp_path, encoding, expected_bom, newline):
-    entries = [(1, 'Principal'), (7, 'Producción'), (12, 'Navegación_2')]
+    entries = [(1, 'Main'), (7, 'Production – A'), (12, 'Café Menu_2')]
     path = winfiles.write_index_file(tmp_path, entries, encoding=encoding, newline=newline)
     raw = path.read_bytes()
     if expected_bom:
@@ -115,9 +115,9 @@ def test_index_file_lossless_roundtrip_and_common_compat(tmp_path, encoding, exp
 
     # Must match common.read_window_index 100%.
     assert common.read_window_index(tmp_path) == [
-        {'number': 1, 'title': 'Principal'},
-        {'number': 7, 'title': 'Producción'},
-        {'number': 12, 'title': 'Navegación_2'},
+        {'number': 1, 'title': 'Main'},
+        {'number': 7, 'title': 'Production – A'},
+        {'number': 12, 'title': 'Café Menu_2'},
     ]
 
 
@@ -125,10 +125,10 @@ def test_index_file_missing_empty_and_noise_lines(tmp_path):
     assert winfiles.read_index_file(tmp_path) == ([], 'cp1252', '\r\n')
 
     (tmp_path / 'ww_wdws.ndx').write_bytes(
-        '  2 zeta\r\nnoise line\r\n   \r\n 10 Navegación\r\n'.encode('cp1252')
+        '  2 zeta\r\nnoise line\r\n   \r\n 10 Café Menu\r\n'.encode('cp1252')
     )
     entries, enc, nl = winfiles.read_index_file(tmp_path)
-    assert entries == [(2, 'zeta'), (10, 'Navegación')]
+    assert entries == [(2, 'zeta'), (10, 'Café Menu')]
     assert enc == 'cp1252' and nl == '\r\n'
 
     winfiles.write_index_file(tmp_path, [], encoding='utf-8-sig', newline='\r\n')
@@ -222,8 +222,8 @@ def test_edit_win_header_preserves_padded_0x13_bytecode_and_object_tail(tmp_path
     updated = winfiles.edit_win_header_bytes(
         full_bytes,
         {
-            'title': 'Producción_01',
-            'comment': 'Descripción señalización',
+            'title': 'Production – A_01',
+            'comment': 'Signal description – A',
             'bg_color': (0xAA, 0xBB, 0xCC),
             'width': 1280,
             'height': 720,
@@ -238,8 +238,8 @@ def test_edit_win_header_preserves_padded_0x13_bytecode_and_object_tail(tmp_path
     win_path = tmp_path / 'win00001.win'
     win_path.write_bytes(updated)
     meta = binscripts.read_win_metadata(win_path)
-    assert meta['title'] == 'Producción_01'
-    assert meta['comment'] == 'Descripción señalización'
+    assert meta['title'] == 'Production – A_01'
+    assert meta['comment'] == 'Signal description – A'
     assert meta['bg_color'] == '#AABBCC'
     assert meta['width'] == 1280
     assert meta['height'] == 720
@@ -282,10 +282,10 @@ def test_insert_missing_optional_records_before_object_marker_and_sentinel(tmp_p
 @pytest.mark.parametrize(
     'encoding, bom, new_title, new_comment',
     [
-        ('cp1252', False, 'Señales_2012', 'Presión y temperatura (°C)'),
-        ('utf-16-le', False, 'Válvula_2017', 'Control automático €100'),
-        ('utf-16-le', True, 'Bom_Válvula', 'Pantalla moderna € 日本'),
-        ('utf-16-be', True, 'BigEndian_Win', 'Comentario UTF-16BE'),
+        ('cp1252', False, 'CaféSignals_2012', 'Pressure and temperature (°C)'),
+        ('utf-16-le', False, 'CaféValve_2017', 'Automatic control €100'),
+        ('utf-16-le', True, 'Bom_CaféValve', 'Modern screen € 日本'),
+        ('utf-16-be', True, 'BigEndian_Win', 'UTF-16BE comment'),
     ],
 )
 def test_header_encoding_preserved_across_2012_and_2017(tmp_path, encoding, bom, new_title, new_comment):
@@ -371,7 +371,7 @@ def test_high_level_mutations_across_releases(make_intouch_project, no_windowmak
         app,
         'main',  # case-insensitive lookup
         {
-            'comment': 'Pantalla Principal (Actualizada)',
+            'comment': 'Main Screen (Updated)',
             'bg_color': '#1A2B3C',
             'width': 1100,
             'height': 700,
@@ -386,7 +386,7 @@ def test_high_level_mutations_across_releases(make_intouch_project, no_windowmak
     assert not (app / 'windowcache.inf').exists()
 
     meta1 = binscripts.read_win_metadata(app / 'win00001.win')
-    assert meta1['comment'] == 'Pantalla Principal (Actualizada)'
+    assert meta1['comment'] == 'Main Screen (Updated)'
     assert meta1['bg_color'] == '#1A2B3C'
     assert meta1['width'] == 1100 and meta1['height'] == 700
     assert meta1['scripts']['while_showing_ms'] == 250
@@ -398,15 +398,15 @@ def test_high_level_mutations_across_releases(make_intouch_project, no_windowmak
     dup = winfiles.duplicate_window(
         app,
         'Main',
-        'Producción_Copia',
-        properties={'comment': 'Copia de prueba', 'bg_color': (0x10, 0x40, 0x80)},
+        'Production – A_Copy',
+        properties={'comment': 'Test copy', 'bg_color': (0x10, 0x40, 0x80)},
     )
     assert dup['number'] == 4
     assert dup['file'] == 'win00004.win'
     assert not (app / 'windowcache.inf').exists()
     meta4 = binscripts.read_win_metadata(app / 'win00004.win')
-    assert meta4['title'] == 'Producción_Copia'
-    assert meta4['comment'] == 'Copia de prueba'
+    assert meta4['title'] == 'Production – A_Copy'
+    assert meta4['comment'] == 'Test copy'
     assert meta4['bg_color'] == '#104080'
     assert meta4['width'] == 1100 and meta4['height'] == 700
     assert meta4['scripts']['on_show'] == 'MainLoaded = 1;'
@@ -417,15 +417,15 @@ def test_high_level_mutations_across_releases(make_intouch_project, no_windowmak
     assert binscripts.read_win_metadata(app / 'win00002.win')['title'] == 'DETAIL'
 
     (app / 'win00002.wvw').write_bytes(b'stale')
-    ren = winfiles.rename_window(app, 'detail', 'Detalle_Nuevo')
-    assert ren['new_name'] == 'Detalle_Nuevo'
+    ren = winfiles.rename_window(app, 'detail', 'Details_New')
+    assert ren['new_name'] == 'Details_New'
     assert not (app / 'win00002.wvw').exists()
-    assert binscripts.read_win_metadata(app / 'win00002.win')['title'] == 'Detalle_Nuevo'
+    assert binscripts.read_win_metadata(app / 'win00002.win')['title'] == 'Details_New'
 
     # 4. delete_window
     (app / 'win00002.bmp').write_bytes(b'stale')
     (app / 'windowcache.inf').write_bytes(b'stale')
-    deleted = winfiles.delete_window(app, 'Detalle_Nuevo')
+    deleted = winfiles.delete_window(app, 'Details_New')
     assert deleted['number'] == 2
     assert not (app / 'win00002.win').exists()
     assert not (app / 'win00002.bmp').exists()
@@ -433,7 +433,7 @@ def test_high_level_mutations_across_releases(make_intouch_project, no_windowmak
 
     assert common.read_window_index(app) == [
         {'number': 1, 'title': 'Main'},
-        {'number': 4, 'title': 'Producción_Copia'},
+        {'number': 4, 'title': 'Production – A_Copy'},
     ]
 
 

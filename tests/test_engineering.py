@@ -139,18 +139,18 @@ def fake_windowmaker(rewrite_index=None, report=True, exit_code=0):
         if target and report:
             index = Path(target[1].strip())
             index.write_text('<a href="Existing.html"> Existing </a>' + APP_LINK, encoding='utf-8')
-            save_page(index.parent, 'Existing', '<br>Object &nbsp Type: &nbsp Text \n<br>Caption &nbsp :Hola \n')
+            save_page(index.parent, 'Existing', '<br>Object &nbsp Type: &nbsp Text \n<br>Caption &nbsp :Hello \n')
         return Finished(exit_code)
     return launch
 
 
 def test_window_changes_verified(engineering, monkeypatch):
     eng, copy_id = engineering
-    screen = eng.ws.save(Screen(title='Nuevo', on_show='A = 1;'))['screen_id']
+    screen = eng.ws.save(Screen(title='New', on_show='A = 1;'))['screen_id']
     patch = eng.prepare_window_patch(copy_id, [{'action': 'replace', 'window': 'Existing', 'screen_id': screen}])
     assert patch['execution_mode'] == 'windowmaker'
-    assert patch['expected'] == ['Nuevo'] and patch['commands'][:2] == ['.WINDOWDELETE', '.WINDOWNAME=Existing']
-    monkeypatch.setattr(module, 'launch', fake_windowmaker('  2 Nuevo\n'))
+    assert patch['expected'] == ['New'] and patch['commands'][:2] == ['.WINDOWDELETE', '.WINDOWNAME=Existing']
+    monkeypatch.setattr(module, 'launch', fake_windowmaker('  2 New\n'))
     task = eng.start(copy_id, 'window_changes', patch_id=patch['patch_id'])
     assert eng.status(task['task_id'])['status'] == 'verified'
     with pytest.raises(ValueError, match='already applied'):
@@ -159,7 +159,7 @@ def test_window_changes_verified(engineering, monkeypatch):
 
 def test_window_changes_mismatch_rolls_back(engineering, monkeypatch):
     eng, copy_id = engineering
-    screen = eng.ws.save(Screen(title='Nuevo', on_show='A = 1;'))['screen_id']
+    screen = eng.ws.save(Screen(title='New', on_show='A = 1;'))['screen_id']
     patch = eng.prepare_window_patch(copy_id, [{'action': 'replace', 'window': 'Existing', 'screen_id': screen}])
     # The delete ran but the import failed (e.g. a script error): the window is gone.
     monkeypatch.setattr(module, 'launch', fake_windowmaker(''))
@@ -171,7 +171,7 @@ def test_window_changes_mismatch_rolls_back(engineering, monkeypatch):
 
 def test_window_patch_refuses_drift_and_tampering(engineering, monkeypatch):
     eng, copy_id = engineering
-    screen = eng.ws.save(Screen(title='Nuevo'))['screen_id']
+    screen = eng.ws.save(Screen(title='New'))['screen_id']
     patch = eng.prepare_window_patch(copy_id, [{'action': 'create', 'screen_id': screen}])
     xml = eng.ws.folder('patches', patch['patch_id']) / f'{screen}.xml'
     xml.write_bytes(xml.read_bytes() + b' ')
@@ -191,7 +191,7 @@ def test_window_report_flow(engineering, monkeypatch):
     listing = eng.window_report(task['task_id'])
     assert listing['windows'][0]['title'] == 'Existing'
     detail = eng.window_report(task['task_id'], 'existing')
-    assert detail['objects'] == [{'index': 0, 'type': 'Text', 'properties': {'Caption': 'Hola'}, 'links': []}]
+    assert detail['objects'] == [{'index': 0, 'type': 'Text', 'properties': {'Caption': 'Hello'}, 'links': []}]
 
 
 def test_window_report_native_encoded_spaces(engineering, monkeypatch):
@@ -417,7 +417,7 @@ def test_configuration_refuses_while_native_job_runs_or_locked(engineering, monk
 
 # ---------------------------------------------------------------- launch failures and server restarts
 
-def _window_patch(eng, copy_id, title='Nuevo'):
+def _window_patch(eng, copy_id, title='New'):
     screen = eng.ws.save(Screen(title=title, on_show='A = 1;'))['screen_id']
     return eng.prepare_window_patch(copy_id, [{'action': 'create', 'screen_id': screen}])
 
@@ -433,7 +433,7 @@ def test_declined_launch_keeps_patch_usable_and_drops_backup(engineering, monkey
         eng.start(copy_id, 'window_changes', patch_id=patch['patch_id'])
     failed = [t for t in eng._tasks(copy_id) if t['status'] == 'launch_failed']
     assert len(failed) == 1 and not (failed[0]['folder'] / 'backup').exists()
-    monkeypatch.setattr(module, 'launch', fake_windowmaker('  1 Existing\n  2 Nuevo\n'))
+    monkeypatch.setattr(module, 'launch', fake_windowmaker('  1 Existing\n  2 New\n'))
     task = eng.start(copy_id, 'window_changes', patch_id=patch['patch_id'])
     result = eng.status(task['task_id'])
     assert result['status'] == 'verified' and 'object_count' in result['next_step']
@@ -488,13 +488,13 @@ def _apply_window_patch(eng, copy_id, monkeypatch, title, index):
 def test_restore_backup_undoes_newest_first(engineering, monkeypatch):
     eng, copy_id = engineering
     app = eng.copy(copy_id)
-    first = _apply_window_patch(eng, copy_id, monkeypatch, 'Uno', '  1 Existing\n  2 Uno\n')
-    second = _apply_window_patch(eng, copy_id, monkeypatch, 'Dos', '  1 Existing\n  2 Uno\n  3 Dos\n')
+    first = _apply_window_patch(eng, copy_id, monkeypatch, 'One', '  1 Existing\n  2 One\n')
+    second = _apply_window_patch(eng, copy_id, monkeypatch, 'Two', '  1 Existing\n  2 One\n  3 Two\n')
     with pytest.raises(ValueError, match='restore them first'):
         eng.restore_backup(first)
     assert eng.restore_backup(second)['status'] == 'restored'
-    assert 'Dos' not in (app / 'ww_wdws.ndx').read_text()
-    assert (eng.ws.folder('tasks', second) / 'replaced_app' / 'ww_wdws.ndx').read_text().endswith('3 Dos\n')
+    assert 'Two' not in (app / 'ww_wdws.ndx').read_text()
+    assert (eng.ws.folder('tasks', second) / 'replaced_app' / 'ww_wdws.ndx').read_text().endswith('3 Two\n')
     with pytest.raises(ValueError, match="'restored'"):
         eng.restore_backup(second)
     eng.restore_backup(first)
@@ -510,7 +510,7 @@ def test_restore_refuses_tasks_without_backup_and_active_native_job(engineering,
     with pytest.raises(ValueError, match='Pending task'):
         eng.discard_copy(copy_id)
     assert eng.status(report)['status'] == 'exported'
-    applied = _apply_window_patch(eng, copy_id, monkeypatch, 'Uno', '  1 Existing\n  2 Uno\n')
+    applied = _apply_window_patch(eng, copy_id, monkeypatch, 'One', '  1 Existing\n  2 One\n')
     eng.processes['active'] = Finished(None)
     with pytest.raises(ValueError, match='active native job'):
         eng.restore_backup(applied)
@@ -523,11 +523,11 @@ def test_restore_refuses_tasks_without_backup_and_active_native_job(engineering,
 def test_compare_working_copy_reports_windows_config_and_history(engineering, monkeypatch):
     eng, copy_id = engineering
     assert eng.compare_copy(copy_id)['identical']
-    _apply_window_patch(eng, copy_id, monkeypatch, 'Nuevo', '  1 Existing\n  2 Nuevo\n')
+    _apply_window_patch(eng, copy_id, monkeypatch, 'New', '  1 Existing\n  2 New\n')
     eng.settings(copy_id, {'ViewNoClose': 1})
     result = eng.compare_copy(copy_id)
     assert not result['identical']
-    assert result['windows'] == [{'window': 'Nuevo', 'change': 'added'}]
+    assert result['windows'] == [{'window': 'New', 'change': 'added'}]
     assert result['configuration'] == {'ViewNoClose': {'before': None, 'after': '1'}}
     assert result['other_files'] == ['marker.win (added)']
     assert [h['operation'] for h in result['history']] == ['window_changes']
@@ -537,13 +537,13 @@ def test_compare_working_copy_reports_windows_config_and_history(engineering, mo
 def test_compare_pairs_replacements_and_separates_editor_bookkeeping(engineering, monkeypatch):
     eng, copy_id = engineering
     app = eng.copy(copy_id)
-    _apply_window_patch(eng, copy_id, monkeypatch, 'Nuevo', '  1 Existing\n  2 Nuevo\n')
-    (app / 'ww_wdws.ndx').write_text('  2 Nuevo\n  3 Existing\n')  # Existing replaced under a new number
+    _apply_window_patch(eng, copy_id, monkeypatch, 'New', '  1 Existing\n  2 New\n')
+    (app / 'ww_wdws.ndx').write_text('  2 New\n  3 Existing\n')  # Existing replaced under a new number
     (app / 'ww_wdws.nbk').write_text('backup')
     (app / 'tagname.x').write_text('rewritten on open')
     (app / 'INTOUCH.INI').write_text('[InTouch]\nAppMode=2\nApplicationVersionNo=2\n')
     result = eng.compare_copy(copy_id)
-    assert result['windows'] == [{'window': 'Nuevo', 'change': 'added'}, {'window': 'Existing', 'change': 'replaced'}]
+    assert result['windows'] == [{'window': 'New', 'change': 'added'}, {'window': 'Existing', 'change': 'replaced'}]
     assert result['configuration'] == {}
     assert result['editor_bookkeeping']['ini_keys'] == {'ApplicationVersionNo': {'before': None, 'after': '2'}}
     assert result['editor_bookkeeping']['files'] == 1 and 'ww_wdws.nbk (added)' not in result['other_files']
@@ -553,7 +553,7 @@ def test_compare_pairs_replacements_and_separates_editor_bookkeeping(engineering
 
 def test_list_and_discard_working_copies(engineering, monkeypatch):
     eng, copy_id = engineering
-    _apply_window_patch(eng, copy_id, monkeypatch, 'Nuevo', '  1 Existing\n  2 Nuevo\n')
+    _apply_window_patch(eng, copy_id, monkeypatch, 'New', '  1 Existing\n  2 New\n')
     listing = eng.list_copies()
     entry = listing['copies'][0]
     assert entry['copy_id'] == copy_id and entry['tasks'] == 1 and entry['last_task']['status'] == 'verified'
@@ -803,7 +803,7 @@ def test_start_leaves_no_orphan_task_dir_on_validation_failure(engineering):
         eng.start(copy_id, 'bogus_op')
     with pytest.raises(ValueError):
         eng.start(copy_id, 'window_changes', patch_id='000000000000')
-    screen = eng.ws.save(Screen(title='Nuevo'))['screen_id']
+    screen = eng.ws.save(Screen(title='New'))['screen_id']
     patch = eng.prepare_window_patch(copy_id, [{'action': 'create', 'screen_id': screen}])
     (eng.copy(copy_id) / 'ww_wdws.ndx').write_text('  1 Existing\n  2 Drifted\n')
     with pytest.raises(ValueError, match='changed since preparation'):
@@ -829,8 +829,8 @@ def test_rollback_handles_existing_failed_app_directory(tmp_path):
 
 def test_restore_backup_uses_monotonic_sequence_over_timestamps(engineering, monkeypatch):
     eng, copy_id = engineering
-    first = _apply_window_patch(eng, copy_id, monkeypatch, 'Uno', '  1 Existing\n  2 Uno\n')
-    second = _apply_window_patch(eng, copy_id, monkeypatch, 'Dos', '  1 Existing\n  2 Uno\n  3 Dos\n')
+    first = _apply_window_patch(eng, copy_id, monkeypatch, 'One', '  1 Existing\n  2 One\n')
+    second = _apply_window_patch(eng, copy_id, monkeypatch, 'Two', '  1 Existing\n  2 One\n  3 Two\n')
     t1 = module.read_json(eng.ws.folder('tasks', first) / 'task.json')
     t2 = module.read_json(eng.ws.folder('tasks', second) / 'task.json')
     assert t2['sequence'] > t1['sequence']
@@ -1236,7 +1236,7 @@ def test_wave5_offline_graphic_create_replace_rollback_and_cp1252(
         app = eng.copy(copy_id)
         before_snapshot = _tree_snapshot(app)
 
-        sc = Screen(title='Navegación', comment='Menú', width=800, height=600, background='#112233')
+        sc = Screen(title='Café Menu', comment='Café', width=800, height=600, background='#112233')
         sid = eng.ws.save(sc)['screen_id']
 
         # 1. Mid-apply exception during offline create rolls back byte-for-byte.
@@ -1271,7 +1271,7 @@ def test_wave5_offline_graphic_create_replace_rollback_and_cp1252(
         assert mismatched['verification']['verified'] is False
         assert _tree_snapshot(app) == before_snapshot
 
-        # 3. Clean offline create + replace succeeds with Spanish CP1252 title.
+        # 3. Clean offline create + replace succeeds with accented CP1252 title.
         monkeypatch.setattr(module.winbuilder, 'create_window_offline', real_create)
         ok_patch = eng.prepare_window_patch(copy_id, [{'action': 'create', 'screen_id': sid}])
         ok_task = eng.start(copy_id, 'window_changes', patch_id=ok_patch['patch_id'])

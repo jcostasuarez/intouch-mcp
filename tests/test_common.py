@@ -8,23 +8,23 @@ from windowsmaker_mcp.binscripts import read_all
 
 
 def test_window_index_and_titles(tmp_path):
-    (tmp_path / 'ww_wdws.ndx').write_bytes('  2 zeta\r\n  1 Alpha\r\nnoise\r\n 10 Navegaci\xf3n\r\n'.encode('cp1252'))
+    (tmp_path / 'ww_wdws.ndx').write_bytes('  2 zeta\r\n  1 Alpha\r\nnoise\r\n 10 Café Menu\r\n'.encode('cp1252'))
     assert common.read_window_index(tmp_path) == [{'number': 2, 'title': 'zeta'}, {'number': 1, 'title': 'Alpha'},
-                                                  {'number': 10, 'title': 'Navegación'}]
-    assert common.window_titles(tmp_path) == ['Alpha', 'Navegación', 'zeta']
+                                                  {'number': 10, 'title': 'Café Menu'}]
+    assert common.window_titles(tmp_path) == ['Alpha', 'Café Menu', 'zeta']
     assert common.read_window_index(tmp_path / 'missing') == []
 
 
 @pytest.mark.parametrize('encoding', ['utf-16', 'utf-16-be', 'utf-8-sig', 'cp1252'])
 def test_window_index_bom_aware(tmp_path, encoding):
-    text = '  1 Principal\r\n  2 Producción\r\n'
+    text = '  1 Main\r\n  2 Production – A\r\n'
     raw = text.encode(encoding)
     if encoding == 'utf-16-be':
         raw = b'\xfe\xff' + raw
     (tmp_path / 'ww_wdws.ndx').write_bytes(raw)
     assert common.read_window_index(tmp_path) == [
-        {'number': 1, 'title': 'Principal'},
-        {'number': 2, 'title': 'Producción'},
+        {'number': 1, 'title': 'Main'},
+        {'number': 2, 'title': 'Production – A'},
     ]
 
 
@@ -221,9 +221,9 @@ def test_check_window_name_matches_windows_semantics():
     from windowsmaker_mcp import windows as wnd
 
     assert common.check_window_name('Main_01') == 'Main_01'
-    assert common.check_window_name('Navegación', offline=True) == 'Navegación'
+    assert common.check_window_name('Café Menu', offline=True) == 'Café Menu'
 
-    for bad_ascii in ('', ' Main', 'Main ', 'A"B', 'Navegación', 'x' * 33, 123):
+    for bad_ascii in ('', ' Main', 'Main ', 'A"B', 'Café Menu', 'x' * 33, 123):
         with pytest.raises(ValueError) as exc_common:
             common.check_window_name(bad_ascii)  # type: ignore[arg-type]
         with pytest.raises(ValueError) as exc_wnd:
@@ -239,7 +239,7 @@ def test_check_window_name_matches_windows_semantics():
 
 
 def test_check_cp1252():
-    assert common.check_cp1252('Producción € ñ', 'title') == 'Producción € ñ'
+    assert common.check_cp1252('Production – A € ñ', 'title') == 'Production – A € ñ'
     with pytest.raises(ValueError, match='title.*cp1252'):
         common.check_cp1252('Value ≥ 10', 'title')
     with pytest.raises(ValueError, match='field must be a string'):

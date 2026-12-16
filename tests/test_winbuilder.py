@@ -23,8 +23,8 @@ from windowsmaker_mcp import winobjects
 
 def _full_static_screen(
     *,
-    title: str = 'Navegación',
-    comment: str = 'Pantalla de Presión y Control',
+    title: str = 'Café Menu',
+    comment: str = 'Pressure control – overview',
     window_type: str = 'Replace',
     width: int = 1280,
     height: int = 768,
@@ -64,7 +64,7 @@ def _full_static_screen(
             y=28,
             width=320,
             height=36,
-            text='Presión Línea 1',
+            text='Pressure – Line 1',
             text_color='#0F172A',
             font='Arial',
             font_size=18,
@@ -78,7 +78,7 @@ def _full_static_screen(
             y=76,
             width=300,
             height=24,
-            text='Sección Rápida',
+            text='Quick view – A',
             text_color='#475569',
             font='Tahoma',
             font_size=11,
@@ -92,7 +92,7 @@ def _full_static_screen(
             y=120,
             width=160,
             height=44,
-            text='Navegación',
+            text='Café Menu',
             text_color='#1E3A8A',
             font='Tahoma',
             font_size=12,
@@ -106,7 +106,7 @@ def _full_static_screen(
             y=120,
             width=150,
             height=44,
-            text='Confirmar',
+            text='Confirm',
             text_color='#111827',
             font='Arial',
             font_size=10,
@@ -143,10 +143,10 @@ def test_can_build_screen_offline_accepts_pure_graphic_screens():
     empty = design.Screen(title='EmptyScreen', width=640, height=480, objects=[])
     assert wb.can_build_screen_offline(empty) == (True, [])
 
-    dashboard = design.pile_dashboard(title='Tablero Pilas', count=5)
+    dashboard = design.pile_dashboard(title='Pile Dashboard', count=5)
     assert wb.can_build_screen_offline(dashboard) == (True, [])
 
-    popup = design.popup_window('Alerta', width=360, height=200)
+    popup = design.popup_window('Alert', width=360, height=200)
     assert wb.can_build_screen_offline(popup) == (True, [])
 
 
@@ -170,7 +170,7 @@ def test_can_build_screen_offline_accepts_pure_graphic_screens():
                 title='WithValueDisplay',
                 objects=[
                     design.Graphic(
-                        id='val1', kind='text', x=10, y=10, width=100, height=24, text='#', tag='Presion_PV'
+                        id='val1', kind='text', x=10, y=10, width=100, height=24, text='#', tag='Pressure_PV'
                     )
                 ],
             ),
@@ -340,8 +340,8 @@ def test_can_build_screen_offline_rejects_dynamic_features(screen: design.Screen
 def test_build_win_bytes_full_roundtrip_all_parsers(tmp_path: Path, format_version: int, window_type: str):
     is_popup = window_type == 'Popup'
     screen = _full_static_screen(
-        title='Navegación',
-        comment='Pantalla Presión',
+        title='Café Menu',
+        comment='Pressure – overview',
         window_type=window_type,
         width=600 if is_popup else 1280,
         height=400 if is_popup else 768,
@@ -392,8 +392,8 @@ def test_build_win_bytes_full_roundtrip_all_parsers(tmp_path: Path, format_versi
     win_file = tmp_path / f'win_{format_version}_{window_type}.win'
     win_file.write_bytes(data)
     meta = binscripts.read_win_metadata(win_file)
-    assert meta['title'] == 'Navegación'
-    assert meta['comment'] == 'Pantalla Presión'
+    assert meta['title'] == 'Café Menu'
+    assert meta['comment'] == 'Pressure – overview'
     assert meta['bg_color'] == '#1E2A38'
     assert meta['width'] == screen.width
     assert meta['height'] == screen.height
@@ -420,8 +420,8 @@ def test_build_win_bytes_full_roundtrip_all_parsers(tmp_path: Path, format_versi
     doc = winobjects.parse_win(data)
     assert winobjects.serialize_win(doc) == data
     doc_hdr = doc.header_metadata()
-    assert doc_hdr['title'] == 'Navegación'
-    assert doc_hdr['comment'] == 'Pantalla Presión'
+    assert doc_hdr['title'] == 'Café Menu'
+    assert doc_hdr['comment'] == 'Pressure – overview'
     assert doc_hdr['format_version'] == format_version
     assert doc_hdr['bg_color'] == '#1E2A38'
     assert len(doc.objects) == len(screen.objects)
@@ -443,7 +443,7 @@ def test_build_win_bytes_full_roundtrip_all_parsers(tmp_path: Path, format_versi
 
     assert text_center.object_type == 'Text'
     assert text_center.object_type_id == 13
-    assert text_center.caption == 'Presión Línea 1'
+    assert text_center.caption == 'Pressure – Line 1'
     assert text_center.align == 1  # Center
     assert text_center.pen['color_hex'] == '#0F172A'
     assert text_center._first_record(winobjects.RID_FONT) is not None
@@ -454,7 +454,7 @@ def test_build_win_bytes_full_roundtrip_all_parsers(tmp_path: Path, format_versi
     assert text_center._first_record(winobjects.RID_OBJ_ID_A) is not None
 
     assert text_right.object_type == 'Text'
-    assert text_right.caption == 'Sección Rápida'
+    assert text_right.caption == 'Quick view – A'
     assert text_right.align == 2  # Right
     assert text_right.font['face_name'] == 'Tahoma'
     assert text_right.font['weight'] == 400
@@ -462,7 +462,7 @@ def test_build_win_bytes_full_roundtrip_all_parsers(tmp_path: Path, format_versi
 
     assert btn_nav.object_type == 'Button'
     assert btn_nav.object_type_id == 17
-    assert btn_nav.caption == 'Navegación'
+    assert btn_nav.caption == 'Café Menu'
     assert btn_nav.pen['color_hex'] == '#1E3A8A'
     assert btn_nav._first_record(winobjects.RID_BUTTON_FONT) is not None
     assert len(btn_nav._first_record(winobjects.RID_BUTTON_FONT).payload) == 60
@@ -471,19 +471,19 @@ def test_build_win_bytes_full_roundtrip_all_parsers(tmp_path: Path, format_versi
     assert btn_nav._first_record(winobjects.RID_OBJ_ID_B) is not None
 
     assert btn_confirm.object_type == 'Button'
-    assert btn_confirm.caption == 'Confirmar'
+    assert btn_confirm.caption == 'Confirm'
     assert btn_confirm.object_id != btn_nav.object_id
     # All Text & Button IDs across the screen are unique and non-zero
     obj_ids = [o.object_id for o in (text_center, text_right, btn_nav, btn_confirm)]
     assert all(oid is not None and oid > 0 for oid in obj_ids)
     assert len(set(obj_ids)) == 4
 
-    # Render SVG and validate well-formed XML containing all 4 primitives and Spanish captions
+    # Render SVG and validate well-formed XML containing all 4 primitives and accented captions
     svg = winobjects.render_window_svg(doc)
     svg_root = ET.fromstring(svg)
     assert svg_root.tag.endswith('svg')
-    assert 'Presión Línea 1' in svg
-    assert 'Navegación' in svg
+    assert 'Pressure – Line 1' in svg
+    assert 'Café Menu' in svg
     assert 'data-type="Rectangle"' in svg
     assert 'data-type="Ellipse"' in svg
     assert 'data-type="Text"' in svg
@@ -505,7 +505,7 @@ def test_build_win_bytes_full_roundtrip_all_parsers(tmp_path: Path, format_versi
     assert rescaled_hdr[resolution.SCREEN_HEIGHT] == target_h
     rescaled_doc = winobjects.parse_win(rescaled_bytes)
     assert len(rescaled_doc.objects) == len(screen.objects)
-    assert rescaled_doc.title == 'Navegación'
+    assert rescaled_doc.title == 'Café Menu'
     assert ET.fromstring(winobjects.render_window_svg(rescaled_doc)).tag.endswith('svg')
 
 
@@ -583,12 +583,12 @@ def test_create_and_replace_window_offline_across_releases(
     expected_res: tuple[int, int],
 ):
     app = make_intouch_project(release=release)
-    screen = _full_static_screen(title='Presión General', width=800, height=600)
+    screen = _full_static_screen(title='Café Pressure', width=800, height=600)
 
     # 1. Create new window offline
     created = wb.create_window_offline(app, screen)
     assert created['action'] == 'create'
-    assert created['title'] == 'Presión General'
+    assert created['title'] == 'Café Pressure'
     assert created['number'] == 3  # fixture ships windows 1 and 2
     assert created['file'] == 'win00003.win'
     assert created['format_version'] == expected_format
@@ -600,13 +600,13 @@ def test_create_and_replace_window_offline_across_releases(
 
     # Verify index updated cleanly
     entries, _, _ = winfiles.read_index_file(app)
-    assert (3, 'Presión General') in entries
+    assert (3, 'Café Pressure') in entries
 
     # Verify written .win parses cleanly through all 4 parsers with auto-detected release/resolution
     raw = win_path.read_bytes()
     assert tlv.serialize(tlv.parse(raw)) == raw
     meta = binscripts.read_win_metadata(win_path)
-    assert meta['title'] == 'Presión General'
+    assert meta['title'] == 'Café Pressure'
     assert meta['screen_width'] == expected_res[0]
     assert meta['screen_height'] == expected_res[1]
     hdr = resolution.header(raw)
@@ -627,8 +627,8 @@ def test_create_and_replace_window_offline_across_releases(
     (app / 'windowcache.inf').write_bytes(b'stale-cache')
 
     updated_screen = design.Screen(
-        title='presión general',  # case-insensitive match
-        comment='Actualizada offline',
+        title=screen.title.lower(),  # case-insensitive match
+        comment='Updated offline',
         width=900,
         height=500,
         background='#FFFFFF',
@@ -637,7 +637,7 @@ def test_create_and_replace_window_offline_across_releases(
                 id='banner', kind='rectangle', x=0, y=0, width=900, height=60, fill='#1D4ED8', stroke='#1E3A8A'
             ),
             design.Graphic(
-                id='caption', kind='text', x=20, y=15, width=400, height=30, text='Actualizada', text_color='#FFFFFF'
+                id='caption', kind='text', x=20, y=15, width=400, height=30, text='Updated', text_color='#FFFFFF'
             ),
         ],
     )
@@ -657,12 +657,12 @@ def test_create_and_replace_window_offline_across_releases(
 
     entries_after, _, _ = winfiles.read_index_file(app)
     matching = [e for e in entries_after if e[0] == 3]
-    assert matching == [(3, 'presión general')]
+    assert matching == [(3, 'café pressure')]
     assert len(entries_after) == 3  # no duplicate entry added
 
     meta_after = binscripts.read_win_metadata(win_path)
-    assert meta_after['title'] == 'presión general'
-    assert meta_after['comment'] == 'Actualizada offline'
+    assert meta_after['title'] == 'café pressure'
+    assert meta_after['comment'] == 'Updated offline'
     assert meta_after['width'] == 900
     assert meta_after['height'] == 500
     assert len(winobjects.parse_win(win_path.read_bytes()).objects) == 2
@@ -1523,7 +1523,7 @@ def test_build_win_bytes_v17_0xff_timer_tooltip_line_color_and_vector_shapes(tmp
                 fill_when=design.FillWhen(expression='PumpRun == 1', on_color='#CBD5E1', off_color='#166534'),
                 line_when=design.LineColorWhen(expression='PumpRun == 1', on_color='#94A3B8', off_color='#14532D'),
                 on_left_up='PumpRun = 1;',
-                tooltip='Inicia secuencia MES (no arranca el equipo).',
+                tooltip='Starts the MES sequence without starting the equipment.',
             ),
             design.Graphic(
                 id='icon_play',
@@ -1544,7 +1544,7 @@ def test_build_win_bytes_v17_0xff_timer_tooltip_line_color_and_vector_shapes(tmp
                 kind='polyline',
                 points=[(120, 40), (130, 50), (120, 60)],
                 stroke='#1E3A8A', stroke_width=3,
-                tooltip='Flecha vectorial',
+                tooltip='Vector arrow',
             ),
         ],
     )
@@ -1562,9 +1562,9 @@ def test_build_win_bytes_v17_0xff_timer_tooltip_line_color_and_vector_shapes(tmp
     assert winobjects.serialize_win(doc) == data
     assert doc.header_metadata()['while_showing_ms'] == 250
     assert [o.object_type for o in doc.objects] == ['Rectangle', 'Polygon', 'Line', 'Polyline']
-    assert doc.objects[0].tooltip == 'Inicia secuencia MES (no arranca el equipo).'
+    assert doc.objects[0].tooltip == 'Starts the MES sequence without starting the equipment.'
     assert [l['type_id'] for l in doc.objects[0].links] == [201, 301, 402, 483]
     assert [l['type_id'] for l in doc.objects[1].links] == [201, 301]
-    assert doc.objects[3].tooltip == 'Flecha vectorial'
+    assert doc.objects[3].tooltip == 'Vector arrow'
     assert ET.fromstring(design.preview_svg(screen)).tag.endswith('svg')
     assert ET.fromstring(design.window_xml(screen)).tag == 'InTouchWindow'

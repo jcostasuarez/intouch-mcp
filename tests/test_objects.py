@@ -28,16 +28,16 @@ def obj(kind, left, top, right, bottom, *lines):
 BACKGROUND = obj('Rectangle', 0, 0, 500, 400, 'Fill Color:             RGB ( 0 30 66 )')
 
 
-def borrar(disable='DemoCode=="(OTRO)"', script=('IF DemoCode<>""  THEN', '    CALL DemoList( "Del", DemoCode);', 'ENDIF;'),
+def delete_button(disable='DemoCode=="(OTHER)"', script=('IF DemoCode<>""  THEN', '    CALL DemoList( "Del", DemoCode);', 'ENDIF;'),
            location=(274, 374, 389, 398)):
-    return obj('Button', *location, 'Caption  :Borrar', 'Font Name :Tahoma', 'Text Color  :RGB ( 0 0 0 )', '',
+    return obj('Button', *location, 'Caption  :Delete', 'Font Name :Tahoma', 'Text Color  :RGB ( 0 0 0 )', '',
                '    Link:', 'Type: Push Button - Action Script', 'Condition Type: On Left Click/Key Down', '',
                'Statement:', *[f'               {line}' for line in script], '',
                '    Link:', 'Type: Disable - Discrete Expression', f'Expression  :{disable}', '', '',
                'Disabled When Expression is TRUE')
 
 
-def label(caption='Reporte', location=(10, 10, 60, 25)):
+def label(caption='Report', location=(10, 10, 60, 25)):
     return obj('Text', *location, f'Caption  :{caption}', 'Font Name :Comic Sans MS', 'Font Justification  :Left',
                '', '    Link:', 'Type: Visibility - Discrete Expression', 'Expression  :DemoVisible', '', '',
                'Visible:                When Expression is TRUE')
@@ -68,17 +68,17 @@ def write_report(folder: Path, pages: dict[str, bytes]):
         (folder / f'{title}.png').write_bytes(tiny_png())
 
 
-DEMO_CATALOG = page('DemoCatalog', BACKGROUND, WIZARD, borrar(), label())
-NAVEGACION = page('Navegación', label('Reporte', (675, 13, 707, 28)), label('Lote', (683, 26, 701, 41)))
+DEMO_CATALOG = page('DemoCatalog', BACKGROUND, WIZARD, delete_button(), label())
+CAFE_MENU = page('Café Menu', label('Report', (675, 13, 707, 28)), label('Batch', (683, 26, 701, 41)))
 
 
 def parsed(*titles):
-    source = {'DemoCatalog': DEMO_CATALOG, 'Navegación': NAVEGACION}
+    source = {'DemoCatalog': DEMO_CATALOG, 'Café Menu': CAFE_MENU}
     return {t: wnd.parse_report(source[t]) for t in titles}
 
 
 LINK = {'window': 'DemoCatalog', 'action': 'set_link_expression', 'index': 2, 'link': 'disable',
-        'expression': 'DemoCode=="(OTRO)" OR $AccessLevel < 9000'}
+        'expression': 'DemoCode=="(OTHER)" OR $AccessLevel < 9000'}
 
 
 # ---------------------------------------------------------------- parsing helpers
@@ -99,19 +99,19 @@ def test_plan_link_review_and_click_point():
     driver, review, expected = objs.plan(parsed('DemoCatalog'), [LINK])
     (group,) = driver
     op = group['ops'][0]
-    assert group['window'] == 'DemoCatalog' and op['op'] == 'link' and op['before'] == 'DemoCode=="(OTRO)"'
+    assert group['window'] == 'DemoCatalog' and op['op'] == 'link' and op['before'] == 'DemoCode=="(OTHER)"'
     target = op['target']
     assert (target['x'], target['y'], target['width'], target['height']) == (274, 374, 115, 24)
     assert 274 <= target['px'] < 389 and 374 <= target['py'] < 398
-    assert review[0]['caption'] == 'Borrar' and review[0]['after'].endswith('< 9000')
+    assert review[0]['caption'] == 'Delete' and review[0]['after'].endswith('< 9000')
     raw = expected['DemoCatalog']['objects'][2]['raw']
-    assert 'Expression :DemoCode=="(OTRO)" OR $AccessLevel < 9000' in [objs.collapse(l) for l in raw]
+    assert 'Expression :DemoCode=="(OTHER)" OR $AccessLevel < 9000' in [objs.collapse(l) for l in raw]
     assert expected['DemoCatalog']['changed'] == [2]
 
 
 def test_click_point_avoids_objects_drawn_on_top():
     covering = obj('Rectangle', 274, 374, 340, 398)  # later in the report = drawn above the button's left part
-    pages = {'DemoCatalog': wnd.parse_report(page('DemoCatalog', BACKGROUND, WIZARD, borrar(), label(), covering))}
+    pages = {'DemoCatalog': wnd.parse_report(page('DemoCatalog', BACKGROUND, WIZARD, delete_button(), label(), covering))}
     target = objs.plan(pages, [LINK])[0][0]['ops'][0]['target']
     assert target['px'] >= 340
 
@@ -119,15 +119,15 @@ def test_click_point_avoids_objects_drawn_on_top():
 @pytest.mark.parametrize('change, message', [
     ({**LINK, 'index': 1}, 'Wizard'),
     ({**LINK, 'link': 'visibility'}, 'no Visibility'),
-    ({**LINK, 'expression': 'DemoCode=="(OTRO)"'}, 'unchanged'),
+    ({**LINK, 'expression': 'DemoCode=="(OTHER)"'}, 'unchanged'),
     ({**LINK, 'expression': 'A\nB'}, 'single line'),
     ({**LINK, 'expression': 'A ≥ B'}, 'cp1252'),
     ({**LINK, 'index': 99}, 'index'),
     ({k: v for k, v in LINK.items() if k != 'index'}, 'index'),
     ({**LINK, 'color': 'red'}, 'takes'),
     ({**LINK, 'window': 'Nope'}, 'not in the report'),
-    ({'window': 'DemoCatalog', 'action': 'substitute_strings', 'strings': {'Nada': 'X'}}, 'no caption'),
-    ({'window': 'DemoCatalog', 'action': 'substitute_strings', 'strings': {'Borrar': 'Borrar'}}, 'by itself'),
+    ({'window': 'DemoCatalog', 'action': 'substitute_strings', 'strings': {'Nothing': 'X'}}, 'no caption'),
+    ({'window': 'DemoCatalog', 'action': 'substitute_strings', 'strings': {'Delete': 'Delete'}}, 'by itself'),
     ({'window': 'DemoCatalog', 'action': 'set_action_script', 'index': 2,
       'script': 'IF DemoCode<>"" THEN\n CALL DemoList( "Del", DemoCode);\nENDIF;'}, None),
 ])
@@ -142,11 +142,11 @@ def test_plan_rejects_what_cannot_be_verified(change, message):
 def test_plan_refuses_covered_duplicated_and_offscreen_objects():
     cover = obj('Rectangle', 270, 370, 400, 400)
     with pytest.raises(ValueError, match='covered'):
-        objs.plan({'DemoCatalog': wnd.parse_report(page('DemoCatalog', BACKGROUND, WIZARD, borrar(), label(), cover))}, [LINK])
-    twin = borrar(location=(274, 374, 389, 398))
+        objs.plan({'DemoCatalog': wnd.parse_report(page('DemoCatalog', BACKGROUND, WIZARD, delete_button(), label(), cover))}, [LINK])
+    twin = delete_button(location=(274, 374, 389, 398))
     with pytest.raises(ValueError, match='share the location'):
-        objs.plan({'DemoCatalog': wnd.parse_report(page('DemoCatalog', BACKGROUND, WIZARD, borrar(), twin))}, [LINK])
-    hidden = {'DemoCatalog': wnd.parse_report(page('DemoCatalog', BACKGROUND, WIZARD, borrar(location=(10, -40, 60, 1))))}
+        objs.plan({'DemoCatalog': wnd.parse_report(page('DemoCatalog', BACKGROUND, WIZARD, delete_button(), twin))}, [LINK])
+    hidden = {'DemoCatalog': wnd.parse_report(page('DemoCatalog', BACKGROUND, WIZARD, delete_button(location=(10, -40, 60, 1))))}
     with pytest.raises(ValueError, match='outside the window'):
         objs.plan(hidden, [LINK])
 
@@ -156,17 +156,17 @@ def test_plan_refuses_windows_with_unregistered_activex():
         return obj('Wizard', 300, 10, 340, 60, 'Object Name:            Unknown', 'Property:', 'Data Type:      STRING',
                    'Name:           wcCLSID', f'Value:          {clsid}', 'Property:', 'Data Type:      STRING',
                    'Name:           wcBaseClassName', 'Value:          Grid')
-    unregistered = {'DemoCatalog': wnd.parse_report(page('DemoCatalog', BACKGROUND, WIZARD, borrar(), label(),
+    unregistered = {'DemoCatalog': wnd.parse_report(page('DemoCatalog', BACKGROUND, WIZARD, delete_button(), label(),
                                                          control('{18BC065C-6FED-4B09-BB5C-80A02330143B}')))}
     with pytest.raises(ValueError, match='not registered.*Grid'):
         objs.plan(unregistered, [LINK])
-    already_blank = {'DemoCatalog': wnd.parse_report(page('DemoCatalog', BACKGROUND, WIZARD, borrar(), label(),
+    already_blank = {'DemoCatalog': wnd.parse_report(page('DemoCatalog', BACKGROUND, WIZARD, delete_button(), label(),
                                                           control('{00000000-0000-0000-0000-000000000000}')))}
     objs.plan(already_blank, [LINK])
 
 
 def test_plan_orders_strings_last_and_refuses_repeats():
-    strings = {'window': 'DemoCatalog', 'action': 'substitute_strings', 'strings': {'Reporte': 'Informe'}}
+    strings = {'window': 'DemoCatalog', 'action': 'substitute_strings', 'strings': {'Report': 'Summary'}}
     driver, review, expected = objs.plan(parsed('DemoCatalog'), [strings, LINK])
     assert [op['op'] for op in driver[0]['ops']] == ['link', 'strings']
     assert driver[0]['ops'][1]['target'] is None
@@ -181,31 +181,31 @@ def test_plan_orders_strings_last_and_refuses_repeats():
 
 def reports(tmp_path, after_pages):
     before, after = tmp_path / 'before', tmp_path / 'after'
-    write_report(before, {'DemoCatalog': DEMO_CATALOG, 'Navegación': NAVEGACION})
+    write_report(before, {'DemoCatalog': DEMO_CATALOG, 'Café Menu': CAFE_MENU})
     write_report(after, after_pages)
     return objs.report_pages(before), objs.report_pages(after)
 
 
-EDITED = page('DemoCatalog', BACKGROUND, WIZARD, borrar(LINK['expression']), label())
+EDITED = page('DemoCatalog', BACKGROUND, WIZARD, delete_button(LINK['expression']), label())
 
 
 def test_verify_accepts_exactly_the_planned_change(tmp_path):
     expected = objs.plan(parsed('DemoCatalog'), [LINK])[2]
-    assert objs.verify(expected, *reports(tmp_path, {'DemoCatalog': EDITED, 'Navegación': NAVEGACION}))[0] == []
+    assert objs.verify(expected, *reports(tmp_path, {'DemoCatalog': EDITED, 'Café Menu': CAFE_MENU}))[0] == []
 
 
 @pytest.mark.parametrize('after', [
-    {'DemoCatalog': DEMO_CATALOG, 'Navegación': NAVEGACION},  # the edit did not happen
-    {'DemoCatalog': page('DemoCatalog', BACKGROUND, WIZARD, borrar(LINK['expression'], location=(275, 374, 390, 398)), label()),
-     'Navegación': NAVEGACION},  # the target moved one pixel
-    {'DemoCatalog': page('DemoCatalog', BACKGROUND, WIZARD, borrar(LINK['expression']), label(location=(11, 10, 61, 25))),
-     'Navegación': NAVEGACION},  # another object moved
-    {'DemoCatalog': page('DemoCatalog', BACKGROUND, WIZARD, borrar(LINK['expression']), label(), scripts=('A = 2;',)),
-     'Navegación': NAVEGACION},  # window script changed
-    {'DemoCatalog': EDITED, 'Navegación': page('Navegación', label('Reporte', (675, 13, 707, 28)))},  # other window
+    {'DemoCatalog': DEMO_CATALOG, 'Café Menu': CAFE_MENU},  # the edit did not happen
+    {'DemoCatalog': page('DemoCatalog', BACKGROUND, WIZARD, delete_button(LINK['expression'], location=(275, 374, 390, 398)), label()),
+     'Café Menu': CAFE_MENU},  # the target moved one pixel
+    {'DemoCatalog': page('DemoCatalog', BACKGROUND, WIZARD, delete_button(LINK['expression']), label(location=(11, 10, 61, 25))),
+     'Café Menu': CAFE_MENU},  # another object moved
+    {'DemoCatalog': page('DemoCatalog', BACKGROUND, WIZARD, delete_button(LINK['expression']), label(), scripts=('A = 2;',)),
+     'Café Menu': CAFE_MENU},  # window script changed
+    {'DemoCatalog': EDITED, 'Café Menu': page('Café Menu', label('Report', (675, 13, 707, 28)))},  # other window
     {'DemoCatalog': EDITED},  # a window disappeared
-    {'DemoCatalog': page('DemoCatalog', BACKGROUND, WIZARD, borrar(LINK['expression'], script=('X = 1;',)), label()),
-     'Navegación': NAVEGACION},  # the action script of the target changed too
+    {'DemoCatalog': page('DemoCatalog', BACKGROUND, WIZARD, delete_button(LINK['expression'], script=('X = 1;',)), label()),
+     'Café Menu': CAFE_MENU},  # the action script of the target changed too
 ])
 def test_verify_rejects_anything_else(tmp_path, after):
     expected = objs.plan(parsed('DemoCatalog'), [LINK])[2]
@@ -213,14 +213,14 @@ def test_verify_rejects_anything_else(tmp_path, after):
 
 
 def test_verify_strings_lets_text_bounds_follow_the_caption(tmp_path):
-    change = {'window': 'Navegación', 'action': 'substitute_strings', 'strings': {'Reporte': 'Informe Lote'}}
-    expected = objs.plan(parsed('Navegación'), [change])[2]
-    after = page('Navegación', label('Informe Lote', (675, 13, 735, 28)), label('Lote', (683, 26, 701, 41)))
-    differences, details = objs.verify(expected, *reports(tmp_path, {'DemoCatalog': DEMO_CATALOG, 'Navegación': after}))
+    change = {'window': 'Café Menu', 'action': 'substitute_strings', 'strings': {'Report': 'Batch Summary'}}
+    expected = objs.plan(parsed('Café Menu'), [change])[2]
+    after = page('Café Menu', label('Batch Summary', (675, 13, 735, 28)), label('Batch', (683, 26, 701, 41)))
+    differences, details = objs.verify(expected, *reports(tmp_path, {'DemoCatalog': DEMO_CATALOG, 'Café Menu': after}))
     assert differences == []
-    assert details['Navegación']['new_locations'] == {0: {'x': 675, 'y': 13, 'width': 60, 'height': 15}}
-    moved = page('Navegación', label('Informe Lote', (675, 13, 735, 28)), label('Lote', (684, 26, 702, 41)))
-    assert objs.verify(expected, *reports(tmp_path / 'x', {'DemoCatalog': DEMO_CATALOG, 'Navegación': moved}))[0]
+    assert details['Café Menu']['new_locations'] == {0: {'x': 675, 'y': 13, 'width': 60, 'height': 15}}
+    moved = page('Café Menu', label('Batch Summary', (675, 13, 735, 28)), label('Batch', (684, 26, 702, 41)))
+    assert objs.verify(expected, *reports(tmp_path / 'x', {'DemoCatalog': DEMO_CATALOG, 'Café Menu': moved}))[0]
 
 
 # ---------------------------------------------------------------- engineering flow (WindowMaker simulated)
@@ -259,7 +259,7 @@ def reported(engineering, monkeypatch):  # noqa: F811
     # Native reports are the fallback for copies without an offline window index.
     (app / 'ww_wdws.ndx').unlink()
     (app / 'win00007.win').write_bytes(b'original')
-    monkeypatch.setattr(module, 'launch', fake_report({'DemoCatalog': DEMO_CATALOG, 'Navegación': NAVEGACION}))
+    monkeypatch.setattr(module, 'launch', fake_report({'DemoCatalog': DEMO_CATALOG, 'Café Menu': CAFE_MENU}))
     task = eng.start(copy_id, 'window_report')
     result = eng.status(task['task_id'])
     assert result['status'] == 'exported', result.get('error')
@@ -271,8 +271,8 @@ def test_object_changes_verified(reported, monkeypatch):
     listing = eng.window_report(report, 'DemoCatalog')
     assert [o['index'] for o in listing['objects']] == [0, 1, 2, 3]
     patch = eng.prepare_object_patch(copy_id, report, [LINK])
-    assert patch['review'][0]['before'] == 'DemoCode=="(OTRO)"' and 'driver' not in patch
-    monkeypatch.setattr(module, 'launch_driver', fake_object_driver({'DemoCatalog': EDITED, 'Navegación': NAVEGACION}))
+    assert patch['review'][0]['before'] == 'DemoCode=="(OTHER)"' and 'driver' not in patch
+    monkeypatch.setattr(module, 'launch_driver', fake_object_driver({'DemoCatalog': EDITED, 'Café Menu': CAFE_MENU}))
     task = eng.start(copy_id, 'object_changes', patch_id=patch['patch_id'])
     result = eng.status(task['task_id'])
     assert result['status'] == 'verified', result.get('problems')
@@ -290,7 +290,7 @@ def test_object_changes_verified(reported, monkeypatch):
 def test_object_edit_requires_a_complete_native_reprint(reported, monkeypatch, problem):
     eng, cid, report = reported
     patch = eng.prepare_object_patch(cid, report, [LINK])
-    simulate = fake_object_driver({'DemoCatalog': EDITED, 'Navegación': NAVEGACION})
+    simulate = fake_object_driver({'DemoCatalog': EDITED, 'Café Menu': CAFE_MENU})
 
     def driver(job_path, cwd, allow_elevation=False):
         handle = simulate(job_path, cwd, allow_elevation)
@@ -312,10 +312,10 @@ def test_object_edit_requires_a_complete_native_reprint(reported, monkeypatch, p
 
 
 @pytest.mark.parametrize('driver', [
-    fake_object_driver({'DemoCatalog': page('DemoCatalog', BACKGROUND, WIZARD, borrar(LINK['expression']),
-                                             label(location=(11, 10, 61, 25))), 'Navegación': NAVEGACION}),
+    fake_object_driver({'DemoCatalog': page('DemoCatalog', BACKGROUND, WIZARD, delete_button(LINK['expression']),
+                                             label(location=(11, 10, 61, 25))), 'Café Menu': CAFE_MENU}),
     fake_object_driver({}, applied=False),
-    fake_object_driver({'DemoCatalog': DEMO_CATALOG, 'Navegación': NAVEGACION}),
+    fake_object_driver({'DemoCatalog': DEMO_CATALOG, 'Café Menu': CAFE_MENU}),
 ])
 def test_object_changes_roll_back(reported, monkeypatch, driver):
     eng, copy_id, report = reported
@@ -341,8 +341,8 @@ def test_object_patch_requires_current_report(reported, monkeypatch):
 
 # ---------------------------------------------------------------- wizards: tag substitution and deletion
 
-def symbol(expr='Bomba_Marcha AND NOT Bomba_Falla', stmt=('Bomba_Marcha = 1;', 'Show "Bomba_Marcha";'),
-           caption='Bomba_Marcha', location=(300, 100, 340, 140)):
+def symbol(expr='Pump_Run AND NOT Pump_Fault', stmt=('Pump_Run = 1;', 'Show "Pump_Run";'),
+           caption='Pump_Run', location=(300, 100, 340, 140)):
     return obj('Wizard', *location, 'Object Name:            Symbol Factory',
                'Property:', 'Data Type:      STRING', 'Name:           CatFile', f'Value:          {caption}',
                'Property:', 'Data Type:      EXPRESSION', 'Name:           FCD_EXPR', f'Value:          {expr}', '',
@@ -351,29 +351,29 @@ def symbol(expr='Bomba_Marcha AND NOT Bomba_Falla', stmt=('Bomba_Marcha = 1;', '
                'Property:', 'Data Type:      DWORD', 'Name:           bits', 'Value:          0x0')
 
 
-BOMBAS = page('Bombas', BACKGROUND, symbol(), label('Bomba', (10, 10, 60, 25)), borrar())
-TAGS = {'window': 'Bombas', 'action': 'substitute_tags', 'tags': {'bomba_marcha': 'Bomba2_Marcha'}}
+PUMPS = page('Pumps', BACKGROUND, symbol(), label('Pump', (10, 10, 60, 25)), delete_button())
+TAGS = {'window': 'Pumps', 'action': 'substitute_tags', 'tags': {'pump_run': 'Pump2_Run'}}
 
 
 @pytest.mark.parametrize('text, expected', [
-    ('Bomba_Marcha AND NOT Bomba_Falla', 'B2 AND NOT Bomba_Falla'),
-    ('bomba_marcha.Value + Bomba_Marcha2', 'B2.Value + Bomba_Marcha2'),
-    ('Show "Bomba_Marcha"; X.Bomba_Marcha = 1;', 'Show "Bomba_Marcha"; X.Bomba_Marcha = 1;'),
-    ('IF Bomba_Marcha THEN Msg = "Bomba_Marcha on"; ENDIF;', 'IF B2 THEN Msg = "Bomba_Marcha on"; ENDIF;')])
+    ('Pump_Run AND NOT Pump_Fault', 'B2 AND NOT Pump_Fault'),
+    ('pump_run.Value + Pump_Run2', 'B2.Value + Pump_Run2'),
+    ('Show "Pump_Run"; X.Pump_Run = 1;', 'Show "Pump_Run"; X.Pump_Run = 1;'),
+    ('IF Pump_Run THEN Msg = "Pump_Run on"; ENDIF;', 'IF B2 THEN Msg = "Pump_Run on"; ENDIF;')])
 def test_tag_names_are_replaced_like_substitute_tags(text, expected):
-    assert objs.substitute_tag_names(text, {'Bomba_Marcha': 'B2'}) == expected
+    assert objs.substitute_tag_names(text, {'Pump_Run': 'B2'}) == expected
 
 
 def test_plan_tag_substitution_in_wizard_properties_only():
-    pages = {'Bombas': wnd.parse_report(BOMBAS)}
+    pages = {'Pumps': wnd.parse_report(PUMPS)}
     driver, review, expected = objs.plan(pages, [TAGS])
-    assert driver[0]['ops'] == [{'id': 0, 'op': 'tags', 'target': None, 'tags': {'bomba_marcha': 'Bomba2_Marcha'}}]
-    assert [(r['index'], r['before'], r['after']) for r in review] == [(1, ['bomba_marcha'], ['Bomba2_Marcha'])]
-    raw = expected['Bombas']['objects'][1]['raw']
-    assert 'Value:          Bomba2_Marcha AND NOT Bomba_Falla' in raw
-    assert 'Value:          Bomba2_Marcha = 1;' in raw and 'Show "Bomba_Marcha";' in raw  # quoted text untouched
-    assert 'Value:          Bomba_Marcha' in raw  # a STRING property (not an expression) is untouched
-    assert expected['Bombas']['changed'] == [1]
+    assert driver[0]['ops'] == [{'id': 0, 'op': 'tags', 'target': None, 'tags': {'pump_run': 'Pump2_Run'}}]
+    assert [(r['index'], r['before'], r['after']) for r in review] == [(1, ['pump_run'], ['Pump2_Run'])]
+    raw = expected['Pumps']['objects'][1]['raw']
+    assert 'Value:          Pump2_Run AND NOT Pump_Fault' in raw
+    assert 'Value:          Pump2_Run = 1;' in raw and 'Show "Pump_Run";' in raw  # quoted text untouched
+    assert 'Value:          Pump_Run' in raw  # a STRING property (not an expression) is untouched
+    assert expected['Pumps']['changed'] == [1]
 
 
 def test_plan_tag_substitution_in_links_and_scripts():
@@ -381,20 +381,20 @@ def test_plan_tag_substitution_in_links_and_scripts():
     driver, review, expected = objs.plan(parsed('DemoCatalog'), [change])
     assert driver[0]['ops'][0]['target']['width'] == 115
     want = expected['DemoCatalog']['objects'][2]
-    assert 'Expression  :DemoId=="(OTRO)"' in want['raw']
+    assert 'Expression  :DemoId=="(OTHER)"' in want['raw']
     assert want['statements'][0].splitlines()[1].strip() == 'CALL DemoList( "Del", DemoId);'
 
 
 @pytest.mark.parametrize('change, message', [
-    ({**TAGS, 'tags': {'Nadie': 'Otro'}}, 'uses tag'),
-    ({**TAGS, 'tags': {'Bomba_Marcha': 'bomba_marcha'}}, 'by itself'),
-    ({**TAGS, 'tags': {'Bomba_Marcha': 'Mal Nombre'}}, 'not an InTouch tag name'),
+    ({**TAGS, 'tags': {'Nobody': 'Other'}}, 'uses tag'),
+    ({**TAGS, 'tags': {'Pump_Run': 'pump_run'}}, 'by itself'),
+    ({**TAGS, 'tags': {'Pump_Run': 'Invalid Name'}}, 'not an InTouch tag name'),
     ({**TAGS, 'tags': {}}, '1-50'),
     ({**TAGS, 'index': 2}, 'uses tag'),  # the label shows a caption, its link uses DemoVisible
 ])
 def test_plan_tag_substitution_rejects(change, message):
     with pytest.raises(ValueError, match=message):
-        objs.plan({'Bombas': wnd.parse_report(BOMBAS)}, [change])
+        objs.plan({'Pumps': wnd.parse_report(PUMPS)}, [change])
 
 
 def test_plan_delete_runs_first_and_reindexes_the_expectation():
@@ -413,28 +413,28 @@ def test_plan_delete_runs_first_and_reindexes_the_expectation():
 
 def test_verify_accepts_deletion_and_rejects_the_wrong_one(tmp_path):
     expected = objs.plan(parsed('DemoCatalog'), [{'window': 'DemoCatalog', 'action': 'delete_object', 'index': 1}])[2]
-    right = page('DemoCatalog', BACKGROUND, borrar(), label())
-    assert objs.verify(expected, *reports(tmp_path, {'DemoCatalog': right, 'Navegación': NAVEGACION}))[0] == []
+    right = page('DemoCatalog', BACKGROUND, delete_button(), label())
+    assert objs.verify(expected, *reports(tmp_path, {'DemoCatalog': right, 'Café Menu': CAFE_MENU}))[0] == []
     wrong = page('DemoCatalog', BACKGROUND, WIZARD, label())
-    assert objs.verify(expected, *reports(tmp_path / 'x', {'DemoCatalog': wrong, 'Navegación': NAVEGACION}))[0]
+    assert objs.verify(expected, *reports(tmp_path / 'x', {'DemoCatalog': wrong, 'Café Menu': CAFE_MENU}))[0]
     none = DEMO_CATALOG
-    problems = objs.verify(expected, *reports(tmp_path / 'y', {'DemoCatalog': none, 'Navegación': NAVEGACION}))[0]
+    problems = objs.verify(expected, *reports(tmp_path / 'y', {'DemoCatalog': none, 'Café Menu': CAFE_MENU}))[0]
     assert problems[0]['problem'] == 'object count differs from the plan'
 
 
 def test_verify_tag_substitution_ignores_dictionary_case(tmp_path):
     change = {'window': 'DemoCatalog', 'action': 'substitute_tags', 'tags': {'demovisible': 'demovisible2'}}
     expected = objs.plan(parsed('DemoCatalog'), [change])[2]
-    after = page('DemoCatalog', BACKGROUND, WIZARD, borrar(),
+    after = page('DemoCatalog', BACKGROUND, WIZARD, delete_button(),
                  [line.replace('DemoVisible', 'DemoVisible2') for line in label()])
-    assert objs.verify(expected, *reports(tmp_path, {'DemoCatalog': after, 'Navegación': NAVEGACION}))[0] == []
+    assert objs.verify(expected, *reports(tmp_path, {'DemoCatalog': after, 'Café Menu': CAFE_MENU}))[0] == []
 
 
 def test_wizard_deletion_end_to_end(reported, monkeypatch):
     eng, copy_id, report = reported
     patch = eng.prepare_object_patch(copy_id, report, [{'window': 'DemoCatalog', 'action': 'delete_object', 'index': 1}])
     assert patch['review'][0]['object'] == 'Wizard'
-    after = {'DemoCatalog': page('DemoCatalog', BACKGROUND, borrar(), label()), 'Navegación': NAVEGACION}
+    after = {'DemoCatalog': page('DemoCatalog', BACKGROUND, delete_button(), label()), 'Café Menu': CAFE_MENU}
     monkeypatch.setattr(module, 'launch_driver', fake_object_driver(after))
     result = eng.status(eng.start(copy_id, 'object_changes', patch_id=patch['patch_id'])['task_id'])
     assert result['status'] == 'verified', result.get('problems')
@@ -523,12 +523,12 @@ def test_same_window_killing_wm_every_time_is_reported_as_unopenable(tmp_path, m
     monkeypatch.setattr(uidriver, 'Driver', driver_class)
     job = tmp_path / 'driver_job.json'
     job.write_text(json.dumps({'app': str(tmp_path), 'wm_exe': 'wm.exe',
-                               'windows': [{'window': 'Históricos', 'ops': [{'id': 0, 'op': 'delete'}]}]}), encoding='utf-8')
+                               'windows': [{'window': 'Café History', 'ops': [{'id': 0, 'op': 'delete'}]}]}), encoding='utf-8')
     uidriver.main(str(job))
     result = json.loads((tmp_path / 'driver_result.json').read_text(encoding='utf-8'))
     assert ('unopenable_window' in result) is explicit
     if explicit:
-        assert result['unopenable_window'] == 'Históricos'
+        assert result['unopenable_window'] == 'Café History'
         last = result['error'].strip().splitlines()[-1]
         assert last.startswith('This window could not be opened on this PC') and '0xc0000005' in last
 
@@ -731,7 +731,7 @@ def test_plan_link_lookup_tolerates_colon_spacing():
 
 def test_click_target_ignores_objects_deleted_in_same_batch():
     cover = obj('Rectangle', 270, 370, 400, 400)
-    pages = {'DemoCatalog': wnd.parse_report(page('DemoCatalog', BACKGROUND, WIZARD, borrar(), label(), cover))}
+    pages = {'DemoCatalog': wnd.parse_report(page('DemoCatalog', BACKGROUND, WIZARD, delete_button(), label(), cover))}
     # Without deleting the cover, object 2 is covered.
     with pytest.raises(ValueError, match='covered'):
         objs.plan(pages, [LINK])

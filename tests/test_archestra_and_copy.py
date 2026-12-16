@@ -331,7 +331,7 @@ def test_set_archestra_properties_edits_refs_constants_subs_and_grows_buffer():
     )
     raw = _build_win_bytes('DemoMeter', [_archestra_win_obj(blob)])
 
-    long_label = 'ETIQUETA_MUY_LARGA_' + ('X' * 220)
+    long_label = 'VERY_LONG_LABEL_' + ('X' * 220)
     updated, summary = wo.apply_object_ops_bytes(
         raw,
         [{
@@ -568,7 +568,7 @@ def test_engineering_copy_object_and_set_archestra_properties_with_mapping_table
         sequence=1,
         bbox=(20, 20, 400, 111),
         value_ref='InTouch:TAG_OTHER',
-        label_sub='OTRO',
+        label_sub='OTHER',
     )
     w3 = _build_win_bytes('TargetReversed', [_archestra_win_obj(blob_rev, bbox=(20, 20, 400, 111))])
 
@@ -619,7 +619,7 @@ def test_engineering_copy_object_and_set_archestra_properties_with_mapping_table
             'action': 'set_archestra_properties',
             'index': 0,
             'custom_properties': {'Value': 'InTouch:TAG_UPDATED'},
-            'substitute_strings': {'LABEL': 'ACTUALIZADO'},
+            'substitute_strings': {'LABEL': 'UPDATED'},
         },
     ])
     assert patch['execution_mode'] == 'offline'
@@ -654,7 +654,7 @@ def test_engineering_copy_object_and_set_archestra_properties_with_mapping_table
     doc_rev = wo.parse_win((copy_dir / 'win00003.win').read_bytes())
     assert len(doc_rev.objects) == 2
     assert doc_rev.objects[0].archestra['tags'] == ['TAG_UPDATED']
-    assert doc_rev.objects[0].archestra['substitute_strings'] == {'LABEL': 'ACTUALIZADO'}
+    assert doc_rev.objects[0].archestra['substitute_strings'] == {'LABEL': 'UPDATED'}
     assert doc_rev.objects[1].archestra['local_symbol_index'] == 1  # remapped from 0 -> 1!
     assert doc_rev.objects[1].archestra['qualified_name'] == 'Window999.DigitalDisplay6Black1'
     assert doc_rev.objects[1].archestra['sequence'] == 2

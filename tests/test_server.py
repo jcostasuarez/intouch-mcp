@@ -110,10 +110,10 @@ def test_screen_tools_end_to_end(mcp):
     def call(name, args):
         result = run(mcp.call_tool(name, args))
         return result.structured_content
-    saved = call('create_screen', {'screen': {'title': 'Bomba', 'objects': [
+    saved = call('create_screen', {'screen': {'title': 'Pump', 'objects': [
         {'id': 'lamp', 'kind': 'ellipse', 'x': 10, 'y': 10, 'width': 20, 'height': 20,
-         'fill_when': {'expression': 'Bomba_Marcha'}}]}})
-    assert saved['expressions'] == [{'object': 'lamp', 'link': 'discrete fill colour', 'expression': 'Bomba_Marcha'}]
+         'fill_when': {'expression': 'Pump_Run'}}]}})
+    assert saved['expressions'] == [{'object': 'lamp', 'link': 'discrete fill colour', 'expression': 'Pump_Run'}]
     grid = call('repeat_object_grid', {'screen_id': saved['screen_id'], 'rows': 1, 'columns': 2, 'prototype': {
         'id': 'cell', 'kind': 'text', 'x': 0, 'y': 100, 'width': 40, 'height': 20, 'text': 'P{n}'}})
     assert grid['objects'] == 3

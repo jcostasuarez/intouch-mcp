@@ -10,10 +10,10 @@ from windowsmaker_mcp import tlv
 
 
 @pytest.mark.parametrize('encoding, sample', [
-    ('utf-16-be', '[InTouch]\r\nAppName0=Planta Se\xf1al\r\n'),
-    ('utf-16-le', '[InTouch]\r\nAppName0=Planta Se\xf1al\r\n'),
-    ('utf-8-sig', '[InTouch]\r\nAppName0=Planta Se\xf1al\r\n'),
-    ('cp1252', '[InTouch]\r\nAppName0=Planta Se\xf1al\r\n'),
+    ('utf-16-be', '[InTouch]\r\nAppName0=Café Plant\r\n'),
+    ('utf-16-le', '[InTouch]\r\nAppName0=Café Plant\r\n'),
+    ('utf-8-sig', '[InTouch]\r\nAppName0=Café Plant\r\n'),
+    ('cp1252', '[InTouch]\r\nAppName0=Café Plant\r\n'),
 ])
 def test_decode_and_encode_text_preserves_exact_encoding_and_bom(encoding, sample):
     raw = pm.encode_text_with_encoding(sample, encoding)

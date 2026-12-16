@@ -194,14 +194,14 @@ def test_update_condition_comment_and_timers_preserves_bytecode(tmp_path, no_win
         app,
         'condition',
         'taga == 1',
-        comment='Alarma de presi\xf3n \u20ac 100%',
+        comment='Pressure alarm – \u20ac 100%',
         every_ms=750,
         while_false_ms=1200,
     )
     assert res['changed'] is True
     assert res['file'] == '00000101.csc'
     assert res['after'] == {
-        'comment': 'Alarma de presi\xf3n \u20ac 100%',
+        'comment': 'Pressure alarm – \u20ac 100%',
         'while_true_ms': 750,
         'while_false_ms': 1200,
     }
@@ -211,7 +211,7 @@ def test_update_condition_comment_and_timers_preserves_bytecode(tmp_path, no_win
     recs = tlv.parse(csc.read_bytes(), strict=True)
     comment_rec = tlv.find_record(recs, scriptfiles.RID_COND_COMMENT)
     assert comment_rec is not None
-    assert comment_rec.payload == 'Alarma de presi\xf3n \u20ac 100%'.encode('cp1252') + b'\x00'
+    assert comment_rec.payload == 'Pressure alarm – \u20ac 100%'.encode('cp1252') + b'\x00'
 
     # Clearing comment writes NUL-terminated empty string b'\x00'
     res_clear = scriptfiles.update_script_metadata(app, 'condition', '00000101.csc', comment='')
@@ -345,11 +345,11 @@ def test_update_condition_preserves_utf16le_comment_encoding(tmp_path, no_window
         _rec(0x00E8),
     )
 
-    scriptfiles.update_script_metadata(app, 'condition', 'Flag == 1', comment='Se\xf1al')
+    scriptfiles.update_script_metadata(app, 'condition', 'Flag == 1', comment='CaféSignal')
     recs = tlv.parse((app / '00000001.csc').read_bytes(), strict=True)
     payload = tlv.find_record(recs, 0x00EA).payload
-    assert payload == b'\xff\xfe' + 'Se\xf1al'.encode('utf-16-le') + b'\x00\x00'
-    assert binscripts.read_all(app)['condition'][0]['comment'] == 'Se\xf1al'
+    assert payload == b'\xff\xfe' + 'CaféSignal'.encode('utf-16-le') + b'\x00\x00'
+    assert binscripts.read_all(app)['condition'][0]['comment'] == 'CaféSignal'
 
 
 # ------------------------------------------------------------------ offline deletion

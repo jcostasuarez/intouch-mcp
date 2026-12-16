@@ -56,7 +56,7 @@ INSTRUCTIONS = (
     'pure-graphic screens AND screens with verified animation links (fill_when, text_color_when, visible_when, '
     'disabled_when, on_left_up, show_window/hide_window, analog/string/discrete value display) and window '
     'scripts (on_show, while_showing, on_hide) compile directly to binary .win 100% offline for InTouch 2012 '
-    '& 2017 when tagname.x is present (supporting CP1252 titles such as Navegación/Clasificación); screens '
+    '& 2017 when tagname.x is present (supporting CP1252 titles such as Café Menu and Café Grades). Screens '
     'using archestra_symbol (<ArchestrASymbol> XML), unverified UserInput links, or unsupported QuickScript fall '
     'back to WindowMaker XML import with offline_create_reasons when native tools are allowed '
     '(afterwards export_window_report and check object_count, because XML import silently drops objects '
@@ -273,7 +273,7 @@ def create_server(workspace: Workspace) -> MCPServer:
 
     @mcp.tool(annotations=write)
     @expected_errors
-    def create_pile_dashboard(title: str = 'MCP Estado Pilas', pile_count: int = 50) -> dict[str, Any]:
+    def create_pile_dashboard(title: str = 'MCP Pile Status', pile_count: int = 50) -> dict[str, Any]:
         """Generate a 1280x768 pile dashboard template with unbound placeholders and no control actions."""
         return workspace.save(pile_dashboard(title, pile_count))
 
@@ -497,9 +497,9 @@ def create_server(workspace: Workspace) -> MCPServer:
         while_showing_ms, window_type ['Overlay'|'Replace'|'Popup']). Validated against the saved window index with offline cross-reference impact
         warnings for delete/rename; nothing runs yet. Pure-graphic AND linked/scripted create/replace
         (compiled via qscript + tagname.x), delete, rename, duplicate, and update_properties batches run
-        100% offline for InTouch 2012 & 2017 (supporting CP1252 titles such as Navegación/Clasificación);
-        screens using unverified UserInput links, missing tagname.x, or unsupported QuickScript fall back
-        to WindowMaker and report offline_create_reasons."""
+        100% offline for InTouch 2012 & 2017 (supporting CP1252 titles such as Café Menu and Café Grades).
+        Unverified UserInput links, a missing tagname.x dictionary or unsupported QuickScript can
+        require WindowMaker. Check offline_create_reasons in the plan for details."""
         return engineering.prepare_window_patch(copy_id, changes)
 
     @mcp.tool(annotations=destructive)

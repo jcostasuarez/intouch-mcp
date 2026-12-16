@@ -61,8 +61,8 @@ def test_parse_report_objects_links_and_scripts():
 
 
 def test_report_index():
-    index = b'\xef\xbb\xbf<a href="Hist\xc3\xb3ricos.html"> Hist\xc3\xb3ricos </a> <a href="application.html"> x </a>'
-    assert wnd.report_windows(index) == {'Históricos': 'Históricos.html'}
+    index = b'\xef\xbb\xbf<a href="Caf\xc3\xa9 History.html"> Caf\xc3\xa9 History </a> <a href="application.html"> x </a>'
+    assert wnd.report_windows(index) == {'Café History': 'Café History.html'}
 
 
 @pytest.mark.parametrize('href', ['Panel%20N%C2%BA%201', 'Panel%20N%BA%201', 'Panel Nº 1'])
@@ -101,7 +101,7 @@ def test_plan_sequences_commands_and_expected_index():
     [{'action': 'create', 'screen_id': 's0'}],                       # title exists: needs replace
     [{'action': 'delete', 'window': 'Missing'}],
     [{'action': 'rename', 'window': 'Main', 'new_name': 'Other'}],   # target exists
-    [{'action': 'create', 'screen_id': 's1'}, {'action': 'rename', 'window': 'Main', 'new_name': 'Navegación'}],  # non-ASCII in WindowMaker command batch
+    [{'action': 'create', 'screen_id': 's1'}, {'action': 'rename', 'window': 'Main', 'new_name': 'Café Menu'}],  # non-ASCII in WindowMaker command batch
     [{'action': 'delete', 'window': 'Main', 'extra': 1}],
     [{'action': 'replace', 'window': 'Other', 'screen_id': 's1'}],  # navigation to deleted window
     [{'action': 'delete', 'window': 'Other'}, {'action': 'create', 'screen_id': 's2'}],  # hides a deleted window
@@ -119,7 +119,7 @@ def test_command_file_is_ascii_crlf():
     data = wnd.command_file(Path('C:/w/log.txt'), ['.WINDOWDELETE', '.WINDOWNAME=A', '.GO'])
     assert data.startswith(b'.WINDOWMAKERCOMMANDFILE\r\n.VERSION=1\r\n') and data.endswith(b'.GO\r\n')
     with pytest.raises(ValueError):
-        wnd.command_file(Path('C:/w/log.txt'), ['.WINDOWNAME=Navegación'])
+        wnd.command_file(Path('C:/w/log.txt'), ['.WINDOWNAME=Café Menu'])
 
 
 def test_parse_report_resets_prop_and_link_state():
@@ -154,14 +154,14 @@ def test_parse_report_resets_prop_and_link_state():
     ('utf-16-le', b'\xff\xfe'),
     ('utf-16-be', b'\xfe\xff'),
 ])
-def test_report_decoding_preserves_spanish_accents(encoding, bom):
-    index_text = '<A HREF="Navegación.html"> Navegación </A> <A HREF="APPLICATION.HTML"> App </A>'
-    assert wnd.report_windows(bom + index_text.encode(encoding)) == {'Navegación': 'Navegación.html'}
+def test_report_decoding_preserves_accents(encoding, bom):
+    index_text = '<A HREF="Café Menu.html"> Café Menu </A> <A HREF="APPLICATION.HTML"> App </A>'
+    assert wnd.report_windows(bom + index_text.encode(encoding)) == {'Café Menu': 'Café Menu.html'}
     page_text = ('<br><html><body>\n'
                  + f'<br>{nb("Object Type: Text")}\n'
-                 + f'<br>{nb("Caption  :Diseño: áéíóúñÑ")}\n')
+                 + f'<br>{nb("Caption  :Design: áéíóúñÑ")}\n')
     parsed = wnd.parse_report(bom + page_text.encode(encoding))
-    assert parsed['objects'][0]['properties']['Caption'] == 'Diseño: áéíóúñÑ'
+    assert parsed['objects'][0]['properties']['Caption'] == 'Design: áéíóúñÑ'
 
 
 def test_rgb_only_converts_pure_color_values():
@@ -186,7 +186,7 @@ def test_rgb_only_converts_pure_color_values():
 def test_plan_validates_screen_id_and_screen_title_consistently(changes, match):
     available = {
         **screens('Main'),
-        'accent': (Screen(title='Navegación'), Path('C:/w/accent.xml')),
+        'accent': (Screen(title='Café Menu'), Path('C:/w/accent.xml')),
     }
     with pytest.raises(ValueError, match=match):
         wnd.plan(['Main'], changes, available)
@@ -198,7 +198,7 @@ def test_plan_validates_screen_id_and_screen_title_consistently(changes, match):
 def test_plan_duplicate_and_update_properties_canonical_and_aliases():
     plan_dict = wnd.plan_changes(['Main', 'Alarms'], [
         {'op': 'duplicate', 'source': 'main', 'title': 'Main_Copy',
-         'properties': {'comment': 'Diseño bombas', 'bg_color': '#1a2b3c', 'width': 1280, 'height': 768}},
+         'properties': {'comment': 'Pump layout', 'bg_color': '#1a2b3c', 'width': 1280, 'height': 768}},
         {'op': 'update_properties', 'title': 'main_copy',
          'properties': {'while_showing_ms': 500, 'bg_color': '#0f172a'}},
     ])
@@ -207,7 +207,7 @@ def test_plan_duplicate_and_update_properties_canonical_and_aliases():
     assert plan_dict['expected'] == ['Alarms', 'Main', 'Main_Copy']
     assert plan_dict['changes'] == [
         {'action': 'duplicate', 'window': 'Main', 'new_name': 'Main_Copy',
-         'properties': {'comment': 'Diseño bombas', 'bg_color': '#1A2B3C', 'width': 1280, 'height': 768}},
+         'properties': {'comment': 'Pump layout', 'bg_color': '#1A2B3C', 'width': 1280, 'height': 768}},
         {'action': 'update_properties', 'window': 'Main_Copy',
          'properties': {'while_showing_ms': 500, 'bg_color': '#0F172A'}},
     ]
@@ -462,12 +462,12 @@ def test_check_window_name_ascii_default_vs_offline_cp1252():
     # Default offline=False stays strictly printable ASCII for WindowMaker command files.
     assert wnd.check_window_name('Main_01') == 'Main_01'
     with pytest.raises(ValueError, match='printable ASCII'):
-        wnd.check_window_name('Navegación')
+        wnd.check_window_name('Café Menu')
     with pytest.raises(ValueError, match='printable ASCII'):
         wnd.check_window_name('Main "1"')
 
-    # offline=True accepts Spanish/European CP1252 accented titles.
-    for valid in ('Navegación', 'Clasificación', 'Año 2026', 'Área 1', 'Configuración', '€100 – Panel'):
+    # offline=True accepts accented CP1252 titles.
+    for valid in ('Café Menu', 'Café Grades', 'Annual Café 2026', 'Zone – 1', 'Café Setup', '€100 – Panel'):
         assert wnd.check_window_name(valid, offline=True) == valid
 
     # offline=True still blocks empty, edge/only whitespace, >32 chars, control chars,
@@ -475,8 +475,8 @@ def test_check_window_name_ascii_default_vs_offline_cp1252():
     for invalid in (
         '',
         '   ',
-        ' Navegación',
-        'Navegación ',
+        ' Café Menu',
+        'Café Menu ',
         'á' * 33,
         'Line\nBreak',
         'Null\x00Byte',
@@ -497,58 +497,58 @@ def test_check_window_name_ascii_default_vs_offline_cp1252():
             wnd.check_window_name(invalid, offline=True)  # type: ignore[arg-type]
 
 
-def test_plan_changes_offline_spanish_cp1252_titles_and_verify():
-    before = {'Navegación': 1, 'Clasificación': 2, 'Área 1': 3}
+def test_plan_changes_offline_accented_cp1252_titles_and_verify():
+    before = {'Café Menu': 1, 'Café Grades': 2, 'Zone – 1': 3}
     plan_dict = wnd.plan_changes(list(before), [
-        {'action': 'rename', 'window': 'navegación', 'new_name': 'Configuración'},
-        {'action': 'duplicate', 'window': 'Configuración', 'new_name': 'Año 2026',
-         'properties': {'width': 1280, 'height': 720, 'comment': 'Diseño español'}},
-        {'action': 'update_properties', 'window': 'clasificación',
-         'properties': {'bg_color': '#102030', 'comment': 'Actualizado'}},
-        {'action': 'delete', 'window': 'Área 1'},
+        {'action': 'rename', 'window': 'café menu', 'new_name': 'Café Setup'},
+        {'action': 'duplicate', 'window': 'Café Setup', 'new_name': 'Annual Café 2026',
+         'properties': {'width': 1280, 'height': 720, 'comment': 'Café layout'}},
+        {'action': 'update_properties', 'window': 'café grades',
+         'properties': {'bg_color': '#102030', 'comment': 'Updated'}},
+        {'action': 'delete', 'window': 'Zone – 1'},
     ])
     assert plan_dict['execution_mode'] == 'offline'
     assert plan_dict['commands'] == []
-    assert plan_dict['expected'] == ['Año 2026', 'Clasificación', 'Configuración']
+    assert plan_dict['expected'] == ['Annual Café 2026', 'Café Grades', 'Café Setup']
     assert wnd.is_offline_plan(plan_dict) is True
 
     verified = wnd.verify_offline(
         before,
-        {'Configuración': 1, 'Clasificación': 2, 'Año 2026': 4},
+        {'Café Setup': 1, 'Café Grades': 2, 'Annual Café 2026': 4},
         {
-            'Configuración': {'title': 'Configuración'},
-            'Año 2026': {'title': 'Año 2026', 'width': 1280, 'height': 720, 'comment': 'Diseño español'},
-            'Clasificación': {'title': 'Clasificación', 'bg_color': '#102030', 'comment': 'Actualizado'},
+            'Café Setup': {'title': 'Café Setup'},
+            'Annual Café 2026': {'title': 'Annual Café 2026', 'width': 1280, 'height': 720, 'comment': 'Café layout'},
+            'Café Grades': {'title': 'Café Grades', 'bg_color': '#102030', 'comment': 'Updated'},
         },
         plan_dict,
     )
     assert verified == {
         'verified': True,
         'mismatches': [],
-        'expected_titles': ['Año 2026', 'Clasificación', 'Configuración'],
-        'actual_titles': ['Año 2026', 'Clasificación', 'Configuración'],
+        'expected_titles': ['Annual Café 2026', 'Café Grades', 'Café Setup'],
+        'actual_titles': ['Annual Café 2026', 'Café Grades', 'Café Setup'],
     }
 
-    # Pure rename/delete on Spanish titles also runs offline with empty WindowMaker commands.
-    pure_rename = wnd.plan_changes(['Navegación'], [
-        {'action': 'rename', 'window': 'Navegación', 'new_name': 'Configuración'},
+    # Pure rename/delete on accented titles also runs offline with empty WindowMaker commands.
+    pure_rename = wnd.plan_changes(['Café Menu'], [
+        {'action': 'rename', 'window': 'Café Menu', 'new_name': 'Café Setup'},
     ])
     assert pure_rename['execution_mode'] == 'offline'
     assert pure_rename['commands'] == []
-    assert pure_rename['expected'] == ['Configuración']
+    assert pure_rename['expected'] == ['Café Setup']
 
     # WindowMaker batches still enforce ASCII-only titles (no accented command-file names).
     available = screens('NewWin')
     with pytest.raises(ValueError, match='printable ASCII'):
-        wnd.plan_changes(['Navegación'], [
+        wnd.plan_changes(['Café Menu'], [
             {'action': 'create', 'screen_id': 's0'},
-            {'action': 'delete', 'window': 'Navegación'},
+            {'action': 'delete', 'window': 'Café Menu'},
         ], available)
 
 
 def test_plan_changes_offline_screens_create_replace_routing():
-    s_graphic = Screen(title='Navegación', width=1280, height=768, background='#112233', comment='Panel gráfico')
-    s_replace = Screen(title='Configuración', width=800, height=600, background='#445566', comment='Reemplazo')
+    s_graphic = Screen(title='Café Menu', width=1280, height=768, background='#112233', comment='Graphic panel')
+    s_replace = Screen(title='Café Setup', width=800, height=600, background='#445566', comment='Replacement')
     s_dynamic = Screen(
         title='DynamicWin',
         objects=[Graphic(id='lbl', kind='text', x=10, y=10, width=100, height=30, text='#', tag='Tag_A')],
@@ -563,20 +563,20 @@ def test_plan_changes_offline_screens_create_replace_routing():
     solo = wnd.plan_changes(['Main'], [{'action': 'create', 'screen_id': 's1'}], available, offline_screens={'s1'})
     assert solo['execution_mode'] == 'offline'
     assert solo['commands'] == []
-    assert solo['expected'] == ['Main', 'Navegación']
+    assert solo['expected'] == ['Café Menu', 'Main']
     assert wnd.is_offline_plan(solo) is True
     assert solo['changes'] == [{
         'action': 'create',
         'screen_id': 's1',
-        'title': 'Navegación',
-        'properties': {'width': 1280, 'height': 768, 'bg_color': '#112233', 'comment': 'Panel gráfico'},
+        'title': 'Café Menu',
+        'properties': {'width': 1280, 'height': 768, 'bg_color': '#112233', 'comment': 'Graphic panel'},
     }]
 
     # Legacy 3-tuple plan() also forwards offline_screens.
     cmds, final, review = wnd.plan(['Main'], [{'action': 'create', 'screen_id': 's1'}], available, offline_screens=frozenset({'s1'}))
     assert cmds == []
-    assert final == ['Main', 'Navegación']
-    assert review[0]['result_title'] == 'Navegación'
+    assert final == ['Café Menu', 'Main']
+    assert review[0]['result_title'] == 'Café Menu'
 
     # Mixing offline-buildable create/replace with rename, duplicate, update_properties, delete succeeds offline.
     mixed_offline = wnd.plan_changes(
@@ -584,9 +584,9 @@ def test_plan_changes_offline_screens_create_replace_routing():
         [
             {'action': 'create', 'screen_id': 's1'},
             {'action': 'replace', 'window': 'Old', 'screen_id': 's2'},
-            {'action': 'duplicate', 'window': 'Navegación', 'new_name': 'Año 2026'},
-            {'action': 'rename', 'window': 'Main', 'new_name': 'Área 1'},
-            {'action': 'update_properties', 'window': 'Configuración', 'properties': {'width': 1024}},
+            {'action': 'duplicate', 'window': 'Café Menu', 'new_name': 'Annual Café 2026'},
+            {'action': 'rename', 'window': 'Main', 'new_name': 'Zone – 1'},
+            {'action': 'update_properties', 'window': 'Café Setup', 'properties': {'width': 1024}},
             {'action': 'delete', 'window': 'Trash'},
         ],
         available,
@@ -594,19 +594,19 @@ def test_plan_changes_offline_screens_create_replace_routing():
     )
     assert mixed_offline['execution_mode'] == 'offline'
     assert mixed_offline['commands'] == []
-    assert mixed_offline['expected'] == ['Año 2026', 'Configuración', 'Navegación', 'Área 1']
+    assert mixed_offline['expected'] == ['Annual Café 2026', 'Café Menu', 'Café Setup', 'Zone – 1']
     assert wnd.is_offline_plan(mixed_offline) is True
     assert wnd.is_offline_plan(mixed_offline['changes'], offline_screens={'s1', 's2'}) is True
 
     # Chained verify_offline verifies create + replace + duplicate (inherits created props!) + rename + update_properties + delete.
     chained_verify = wnd.verify_offline(
         {'Main': 1, 'Old': 2, 'Trash': 3},
-        {'Área 1': 1, 'Configuración': 2, 'Navegación': 4, 'Año 2026': 5},
+        {'Zone – 1': 1, 'Café Setup': 2, 'Café Menu': 4, 'Annual Café 2026': 5},
         {
-            'Área 1': {'title': 'Área 1'},
-            'Navegación': {'title': 'Navegación', 'width': 1280, 'height': 768, 'bg_color': '#112233', 'comment': 'Panel gráfico'},
-            'Año 2026': {'title': 'Año 2026', 'width': 1280, 'height': 768, 'bg_color': '#112233', 'comment': 'Panel gráfico'},
-            'Configuración': {'title': 'Configuración', 'width': 1024, 'height': 600, 'bg_color': '#445566', 'comment': 'Reemplazo'},
+            'Zone – 1': {'title': 'Zone – 1'},
+            'Café Menu': {'title': 'Café Menu', 'width': 1280, 'height': 768, 'bg_color': '#112233', 'comment': 'Graphic panel'},
+            'Annual Café 2026': {'title': 'Annual Café 2026', 'width': 1280, 'height': 768, 'bg_color': '#112233', 'comment': 'Graphic panel'},
+            'Café Setup': {'title': 'Café Setup', 'width': 1024, 'height': 600, 'bg_color': '#445566', 'comment': 'Replacement'},
         },
         mixed_offline,
     )
@@ -644,8 +644,8 @@ def test_plan_changes_offline_screens_create_replace_routing():
 
 
 def test_verify_offline_create_and_replace_passes_and_catches_mismatches():
-    s_new = Screen(title='Navegación', width=1280, height=768, background='#112233', comment='Nueva pantalla')
-    s_rep = Screen(title='Main', width=800, height=600, background='#445566', comment='Reemplazada')
+    s_new = Screen(title='Café Menu', width=1280, height=768, background='#112233', comment='New screen')
+    s_rep = Screen(title='Main', width=800, height=600, background='#445566', comment='Replaced')
     available = {
         's_new': (s_new, Path('C:/w/s_new.xml')),
         's_rep': (s_rep, Path('C:/w/s_rep.xml')),
@@ -661,22 +661,22 @@ def test_verify_offline_create_and_replace_passes_and_catches_mismatches():
         available,
         offline_screens={'s_new', 's_rep'},
     )
-    after_index = {'Main': 1, 'Navegación': 3}
+    after_index = {'Main': 1, 'Café Menu': 3}
     # Verify both bg_color hex and background COLORREF / tuple forms match.
     after_meta = {
-        'Navegación': {
-            'title': 'Navegación',
+        'Café Menu': {
+            'title': 'Café Menu',
             'width': 1280,
             'height': 768,
             'bg_color': 0x332211,  # Win32 COLORREF for #112233
-            'comment': 'Nueva pantalla',
+            'comment': 'New screen',
         },
         'Main': {
             'title': 'Main',
             'width': 800,
             'height': 600,
             'background': '#445566',
-            'comment': 'Reemplazada',
+            'comment': 'Replaced',
         },
     }
 
@@ -685,8 +685,8 @@ def test_verify_offline_create_and_replace_passes_and_catches_mismatches():
     assert res_no_screens == {
         'verified': True,
         'mismatches': [],
-        'expected_titles': ['Main', 'Navegación'],
-        'actual_titles': ['Main', 'Navegación'],
+        'expected_titles': ['Café Menu', 'Main'],
+        'actual_titles': ['Café Menu', 'Main'],
     }
 
     # Passes with screens=(Screen, Path), bare Screen, and dict forms.
@@ -705,41 +705,41 @@ def test_verify_offline_create_and_replace_passes_and_catches_mismatches():
     # Catches missing created window.
     missing_win = wnd.verify_offline(before, {'Main': 1}, {'Main': after_meta['Main']}, plan_dict)
     assert missing_win['verified'] is False
-    assert any("Missing expected window: 'Navegación'" in m for m in missing_win['mismatches'])
+    assert any("Missing expected window: 'Café Menu'" in m for m in missing_win['mismatches'])
 
     # Catches missing metadata for created/replaced window.
     missing_meta = wnd.verify_offline(before, after_index, {'Main': after_meta['Main']}, plan_dict)
     assert missing_meta['verified'] is False
-    assert any("Window 'Navegación': missing metadata" in m for m in missing_meta['mismatches'])
+    assert any("Window 'Café Menu': missing metadata" in m for m in missing_meta['mismatches'])
 
     # Catches width, height, bg_color, comment, and title mismatches on create & replace.
     bad_meta = {
-        'Navegación': {
-            'title': 'Navegación',
+        'Café Menu': {
+            'title': 'Café Menu',
             'width': 1024,          # mismatch (expected 1280)
             'height': 700,          # mismatch (expected 768)
             'bg_color': '#000000',  # mismatch (expected #112233)
-            'comment': 'Otro',      # mismatch
+            'comment': 'Other',      # mismatch
         },
         'Main': {
             'title': 'WrongTitle',  # mismatch
             'width': 800,
             'height': 601,          # mismatch (expected 600)
             'background': '#445566',
-            'comment': 'Reemplazada',
+            'comment': 'Replaced',
         },
     }
     mismatch_res = wnd.verify_offline(before, after_index, bad_meta, plan_dict, screens=available)
     assert mismatch_res['verified'] is False
-    assert any("Window 'Navegación' property 'width'" in m for m in mismatch_res['mismatches'])
-    assert any("Window 'Navegación' property 'height'" in m for m in mismatch_res['mismatches'])
-    assert any("Window 'Navegación' property 'bg_color'" in m for m in mismatch_res['mismatches'])
-    assert any("Window 'Navegación' property 'comment'" in m for m in mismatch_res['mismatches'])
+    assert any("Window 'Café Menu' property 'width'" in m for m in mismatch_res['mismatches'])
+    assert any("Window 'Café Menu' property 'height'" in m for m in mismatch_res['mismatches'])
+    assert any("Window 'Café Menu' property 'bg_color'" in m for m in mismatch_res['mismatches'])
+    assert any("Window 'Café Menu' property 'comment'" in m for m in mismatch_res['mismatches'])
     assert any("Window 'Main' property 'title'" in m for m in mismatch_res['mismatches'])
     assert any("Window 'Main' property 'height'" in m for m in mismatch_res['mismatches'])
 
-    # Replace changing window title (Old -> Configuración) drops old title and verifies new title.
-    s_renamed = Screen(title='Configuración', width=640, height=480, background='#ABCDEF', comment='Cambiado')
+    # Replace changing window title (Old -> Café Setup) drops old title and verifies new title.
+    s_renamed = Screen(title='Café Setup', width=640, height=480, background='#ABCDEF', comment='Changed')
     rename_rep_plan = wnd.plan_changes(
         ['Old'],
         [{'action': 'replace', 'window': 'Old', 'screen_id': 'sr'}],
@@ -748,8 +748,8 @@ def test_verify_offline_create_and_replace_passes_and_catches_mismatches():
     )
     ok_rep = wnd.verify_offline(
         {'Old': 1},
-        {'Configuración': 1},
-        {'Configuración': {'title': 'Configuración', 'width': 640, 'height': 480, 'bg_color': '#ABCDEF', 'comment': 'Cambiado'}},
+        {'Café Setup': 1},
+        {'Café Setup': {'title': 'Café Setup', 'width': 640, 'height': 480, 'bg_color': '#ABCDEF', 'comment': 'Changed'}},
         rename_rep_plan,
     )
     assert ok_rep['verified'] is True

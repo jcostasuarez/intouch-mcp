@@ -225,18 +225,18 @@ def test_win_body_tlv_scanning_ignores_own_title_and_compiled_bytecode(tmp_path,
 
 
     # Body non-0x8004 printable text TLV records (CP1252 & UTF-16LE) and unindexed .win fallback.
-    utf16_link = tlv.build_record(0x91, tlv.encode_tlv_text('V\xe1lvula_01', encoding='utf-16-le')).to_bytes()
-    cp1252_link = _rec(0x92, 'Show "V\xe1lvula_01";')
+    utf16_link = tlv.build_record(0x91, tlv.encode_tlv_text('CaféValve_01', encoding='utf-16-le')).to_bytes()
+    cp1252_link = _rec(0x92, 'Show "CaféValve_01";')
     unindexed_dir = tmp_path / 'unindexed'
     unindexed_dir.mkdir()
     (unindexed_dir / 'win00010.win').write_bytes(
         _build_win(
-            'V\xe1lvula_01',
-            on_show='OpenWindow "V\xe1lvula_01";',
+            'CaféValve_01',
+            on_show='OpenWindow "CaféValve_01";',
             body_records=(utf16_link, cp1252_link),
         )
     )
-    unindexed_refs = xrefs.find_window_references(unindexed_dir, ['V\xe1lvula_01'])['V\xe1lvula_01']
+    unindexed_refs = xrefs.find_window_references(unindexed_dir, ['CaféValve_01'])['CaféValve_01']
     assert len(unindexed_refs) == 3
     assert {(r['source_kind'], r['match_kind']) for r in unindexed_refs} == {
         ('window_script', 'navigation'),
@@ -260,33 +260,33 @@ def test_intouch_ini_startup_windows_encodings(tmp_path, no_windowmaker, encodin
         'StartUpWindows=IgnoredWin\r\n'
         '[InTouch]\r\n'
         '; StartUpWindows=CommentedWin\r\n'
-        'AppName0=Planta\r\n'
-        'StartUpWindows=Men\xfa, V\xe1lvula_01\r\n'
-        'HomeWindows="Header"; Configuraci\xf3n\r\n'
+        'AppName0=Plant\r\n'
+        'StartUpWindows=Café, CaféValve_01\r\n'
+        'HomeWindows="Header"; Café Setup\r\n'
     )
     (tmp_path / 'INTOUCH.INI').write_bytes(bom + ini_text.encode(encoding))
 
     found = xrefs.find_window_references(
         tmp_path,
-        ['Men\xfa', 'V\xe1lvula_01', 'Header', 'Configuraci\xf3n', 'IgnoredWin', 'CommentedWin'],
+        ['Café', 'CaféValve_01', 'Header', 'Café Setup', 'IgnoredWin', 'CommentedWin'],
     )
 
-    assert len(found['Men\xfa']) == 1
-    assert found['Men\xfa'][0]['source_kind'] == 'intouch_ini'
-    assert found['Men\xfa'][0]['source_name'] == 'StartUpWindows'
-    assert found['Men\xfa'][0]['match_kind'] == 'startup_window'
-    assert found['Men\xfa'][0]['line'] == 6
+    assert len(found['Café']) == 1
+    assert found['Café'][0]['source_kind'] == 'intouch_ini'
+    assert found['Café'][0]['source_name'] == 'StartUpWindows'
+    assert found['Café'][0]['match_kind'] == 'startup_window'
+    assert found['Café'][0]['line'] == 6
 
-    assert len(found['V\xe1lvula_01']) == 1
-    assert found['V\xe1lvula_01'][0]['line'] == 6
+    assert len(found['CaféValve_01']) == 1
+    assert found['CaféValve_01'][0]['line'] == 6
 
     assert len(found['Header']) == 1
     assert found['Header'][0]['source_name'] == 'HomeWindows'
     assert found['Header'][0]['line'] == 7
 
-    assert len(found['Configuraci\xf3n']) == 1
-    assert found['Configuraci\xf3n'][0]['source_name'] == 'HomeWindows'
-    assert found['Configuraci\xf3n'][0]['line'] == 7
+    assert len(found['Café Setup']) == 1
+    assert found['Café Setup'][0]['source_name'] == 'HomeWindows'
+    assert found['Café Setup'][0]['line'] == 7
 
     assert found['IgnoredWin'] == []
     assert found['CommentedWin'] == []
@@ -297,13 +297,13 @@ def test_block_comments_excluded_and_case_insensitive_accented_matching(tmp_path
         '{ Show "Ignored"; }\r\n'
         '{ Multi-line comment\r\n'
         '  Show "Ignored";\r\n'
-        '  Hide "CONFIGURACI\xd3N";\r\n'
+        '  Hide "CAFÉ SETUP";\r\n'
         '}\r\n'
         'Msg = "{ not a comment }";\r\n'
-        'show "configuraci\xf3n"; { Hide "Ignored"; }\r\n'
-        'TagVal = "CONFIGURACI\xd3N";\r\n'
-        'MyShow "Configuraci\xf3n";\r\n'
-        'Show "Configuraci\xf3n_Extra";\r\n'
+        'show "café setup"; { Hide "Ignored"; }\r\n'
+        'TagVal = "CAFÉ SETUP";\r\n'
+        'MyShow "Café Setup";\r\n'
+        'Show "Café Setup_Extra";\r\n'
     )
     _write_records(
         tmp_path / '00000101.dch',
@@ -312,10 +312,10 @@ def test_block_comments_excluded_and_case_insensitive_accented_matching(tmp_path
         _rec(0xF6, script),
     )
 
-    found = xrefs.find_window_references(tmp_path, ['Ignored', 'Configuraci\xf3n'])
+    found = xrefs.find_window_references(tmp_path, ['Ignored', 'Café Setup'])
     assert found['Ignored'] == []
 
-    refs = found['Configuraci\xf3n']
+    refs = found['Café Setup']
     assert len(refs) == 3
     assert [(r['line'], r['match_kind']) for r in refs] == [
         (7, 'navigation'),
@@ -328,7 +328,7 @@ def test_org_heir_xml_matching_and_xxe_guard(tmp_path, no_windowmaker):
     (tmp_path / 'OrgHeir.xml').write_text(
         '<Application>'
         '<Windows>'
-        '<Folder Name="Planta">'
+        '<Folder Name="Plant">'
         '<Window Name="Main" Number="1"/>'
         '<Window>Detail</Window>'
         '</Folder>'

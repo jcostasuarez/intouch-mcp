@@ -33,16 +33,16 @@ def test_offline_roundtrip(seed, tmp_path: Path, make_intouch_project, no_window
     (p / 'win00001.wvw').write_bytes(b'cached-before-edit')
     initial = common.tree_digest(p)
     mode = (seed // 3) % 6
-    title = 'Main' if mode == 1 else f'Área {seed}'
+    title = 'Main' if mode == 1 else f'Zone – {seed}'
     width, height = rng.randint(420, size[0]), rng.randint(330, size[1])
     objects = [dict(id='go', kind='button', x=8, y=8, width=140, height=36,
-                    text='Ir a detalle', show_window='Detail')]
+                    text='Go to details', show_window='Detail')]
     for i in range(rng.randint(1, 28)):
         x, y = rng.randint(0, width - 100), rng.randint(50, height - 36)
         obj = dict(id=f'id{i}', kind=rng.choice(['ellipse', 'rectangle', 'text']),
                    x=x, y=y, width=96, height=32)
         if obj['kind'] == 'text':
-            obj['text'] = f'Señal {i} °C'
+            obj['text'] = f'Signal – {i} °C'
         else:
             obj['fill'] = f'#{rng.randrange(0x1000000):06x}'
         objects.append(obj)
@@ -53,11 +53,11 @@ def test_offline_roundtrip(seed, tmp_path: Path, make_intouch_project, no_window
     if mode == 1:
         changes = [dict(action='replace', window='Main', screen_id=sid)]
     elif mode == 2:
-        changes.append(dict(action='duplicate', window='Main', new_name=f'Copia {seed}'))
+        changes.append(dict(action='duplicate', window='Main', new_name=f'Copy {seed}'))
     elif mode == 3:
-        changes.append(dict(action='rename', window='Main', new_name=f'Nivel {seed}'))
+        changes.append(dict(action='rename', window='Main', new_name=f'Level {seed}'))
     elif mode == 4:
-        changes.append(dict(action='update_properties', window='Detail', properties={'comment': f'Básico {seed}'}))
+        changes.append(dict(action='update_properties', window='Detail', properties={'comment': f'Basic {seed}'}))
     elif mode == 5:
         changes.append(dict(action='delete', window='Main'))
     patch = eng.prepare_window_patch(cid, changes)

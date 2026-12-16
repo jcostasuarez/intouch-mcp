@@ -33,12 +33,12 @@ def test_condition_slots_and_compiled_records_ignored(tmp_path):
 
 
 def test_quickfunction_arguments_and_application(tmp_path):
-    write(tmp_path / '00000101.nmd', rec(0x118), rec(0x11F, 'DemoList'), rec(0x120, 'Accion'), rec(0x121, 4),
+    write(tmp_path / '00000101.nmd', rec(0x118), rec(0x11F, 'DemoList'), rec(0x120, 'Action'), rec(0x121, 4),
           rec(0x120, 'N'), rec(0x121, 2), rec(0x122, 0), rec(0x11A, 1), rec(0x11B, 'RETURN 1;'), COMPILED, rec(0x11C))
     write(tmp_path / 'applogic.lgc', rec(0x100), rec(0xEB, 1), rec(0x102, 'Init();'), COMPILED,
           rec(0xEB, 1), rec(0x103, 'Tick();'), rec(0xEB, 0), rec(0x105, 500), rec(0x101))
     data = binscripts.read_all(tmp_path)
-    assert data['quickfunction'][0]['arguments'] == [{'name': 'Accion', 'type': 'Message'},
+    assert data['quickfunction'][0]['arguments'] == [{'name': 'Action', 'type': 'Message'},
                                                      {'name': 'N', 'type': 'Integer'}]
     assert data['application'] == {'on_startup': 'Init();', 'while_running': 'Tick();',
                                    'on_shutdown': '', 'while_running_ms': 500}
@@ -114,13 +114,13 @@ def test_corrupt_applogic_is_reported_not_raised(tmp_path):
 
 
 def test_utf16le_text_records_decoded_without_truncation(tmp_path):
-    utf16_script = 'Se\xf1al = 1;'.encode('utf-16-le') + b'\x00\x00'
-    utf16_tag = b'\xff\xfe' + 'V\xe1lvula_01'.encode('utf-16-le') + b'\x00\x00'
+    utf16_script = 'CaféSignal = 1;'.encode('utf-16-le') + b'\x00\x00'
+    utf16_tag = b'\xff\xfe' + 'CaféValve_01'.encode('utf-16-le') + b'\x00\x00'
     write(tmp_path / '00000001.dch', rec(0xF3), rec(0x116, utf16_tag), rec(0xF6, utf16_script))
 
     data = binscripts.read_all(tmp_path)
-    assert data['data_change'][0]['tag'] == 'V\xe1lvula_01'
-    assert data['data_change'][0]['script'] == 'Se\xf1al = 1;'
+    assert data['data_change'][0]['tag'] == 'CaféValve_01'
+    assert data['data_change'][0]['script'] == 'CaféSignal = 1;'
 
 
 def test_window_header_multi_slot_while_showing_ms_and_metadata(tmp_path):

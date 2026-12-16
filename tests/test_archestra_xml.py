@@ -89,12 +89,12 @@ def test_archestra_symbol_full_xml_matches_vendor_schema_and_order():
         disabled_when='TrendLocked == 1',
         on_left_up='SelectedPen = 1;',
         string_replaces={
-            'LABEL': 'POTENCIA & TEMP <1>',
+            'LABEL': 'POWER & TEMP <1>',
             'UNITS': 'kW',
         },
         custom_property_overrides=[
             CustomPropertyOverride(name='Pen1', value='InTouch:TotalPowerDemo', is_constant=False),
-            CustomPropertyOverride(name='Pen2', value='Temperatura', is_constant=False),
+            CustomPropertyOverride(name='Pen2', value='Temperature', is_constant=False),
             CustomPropertyOverride(name='ChartTitle', value='Demo Mixer <A&B>', is_constant=True),
         ],
     )
@@ -130,7 +130,7 @@ def test_archestra_symbol_full_xml_matches_vendor_schema_and_order():
     assert links.findtext('ButtonActionScripts/OnLeftUp') == 'SelectedPen = 1;'
 
     replaces = [(sr.findtext('Find'), sr.findtext('Replace')) for sr in node.findall('StringReplace')]
-    assert replaces == [('LABEL', 'POTENCIA & TEMP <1>'), ('UNITS', 'kW')]
+    assert replaces == [('LABEL', 'POWER & TEMP <1>'), ('UNITS', 'kW')]
 
     overrides = [
         (cpo.findtext('CustomPropertyName'), cpo.findtext('OverrideValue'), cpo.findtext('IsConstant'))
@@ -138,7 +138,7 @@ def test_archestra_symbol_full_xml_matches_vendor_schema_and_order():
     ]
     assert overrides == [
         ('Pen1', 'InTouch:TotalPowerDemo', 'false'),
-        ('Pen2', 'Temperatura', 'false'),
+        ('Pen2', 'Temperature', 'false'),
         ('ChartTitle', 'Demo Mixer <A&B>', 'true'),
     ]
 
@@ -154,7 +154,7 @@ def test_archestra_symbol_accepts_dict_shorthand_for_custom_property_overrides()
         height=400,
         custom_property_overrides={
             'Pen1': 'DemoEnergy',
-            'Title': {'value': 'Curva de ejemplo', 'is_constant': True},
+            'Title': {'value': 'Sample trend', 'is_constant': True},
         },
     )
     assert len(sym.custom_property_overrides) == 2
@@ -162,7 +162,7 @@ def test_archestra_symbol_accepts_dict_shorthand_for_custom_property_overrides()
         name='Pen1', value='DemoEnergy', is_constant=False
     )
     assert sym.custom_property_overrides[1] == CustomPropertyOverride(
-        name='Title', value='Curva de ejemplo', is_constant=True
+        name='Title', value='Sample trend', is_constant=True
     )
     # Must round-trip cleanly through model_dump -> model_validate
     screen = Screen(title='DictCP', objects=[sym])
@@ -183,15 +183,15 @@ def test_archestra_symbol_navigation_links_and_instance_reference():
         width=300,
         height=200,
         show_window='DemoHistory',
-        hide_window='Principal',
+        hide_window='Main',
     )
     screen = Screen(title='Overview', objects=[sym])
     root = ET.fromstring(window_xml(screen))
     links = root.find('ObjectList/ArchestrASymbol/AnimationLinks')
     assert links is not None
     assert links.findtext('ButtonShowWindow/WindowName') == 'DemoHistory'
-    assert links.findtext('ButtonHideWindow/WindowName') == 'Principal'
-    assert screen.target_windows() == ['DemoHistory', 'Principal']
+    assert links.findtext('ButtonHideWindow/WindowName') == 'Main'
+    assert screen.target_windows() == ['DemoHistory', 'Main']
 
 
 @pytest.mark.parametrize('raw_flip, expected', [
@@ -230,7 +230,7 @@ def test_archestra_rotation_accepts_verified_angles(rot: int):
     ({'rotation': 45}, 'Input should be 0, 90, 180 or 270'),
     ({'rotation': 360}, 'Input should be 0, 90, 180 or 270'),
     ({'tooltip': 'Hover'}, 'tooltip is not permitted'),
-    ({'tag': 'Temperatura'}, 'requires a text object'),
+    ({'tag': 'Temperature'}, 'requires a text object'),
     ({'fill_when': {'expression': 'X'}}, 'fill_when requires'),
     ({'line_when': {'expression': 'X'}}, 'line_when requires'),
     ({'text_color_when': {'expression': 'X'}}, 'text_color_when requires'),
@@ -271,7 +271,7 @@ def test_classic_primitives_still_require_width_and_height():
     with pytest.raises(ValidationError, match='require both width and height'):
         Graphic(id='r1', kind='rectangle', x=0, y=0, width=100)
     with pytest.raises(ValidationError, match='require both width and height'):
-        Graphic(id='t1', kind='text', x=0, y=0, height=24, text='Hola')
+        Graphic(id='t1', kind='text', x=0, y=0, height=24, text='Hello')
 
 
 def test_screen_rejects_offscreen_and_duplicate_xml_title_archestra_symbols():
@@ -301,7 +301,7 @@ def test_required_tags_expressions_and_collect_refs_track_non_constant_overrides
     screen = Screen(
         title='TrendRefs',
         objects=[
-            Graphic(id='disp', kind='text', x=10, y=10, width=100, height=24, text='####', tag='Presion_PV'),
+            Graphic(id='disp', kind='text', x=10, y=10, width=100, height=24, text='####', tag='Pressure_PV'),
             Graphic(
                 id='trend',
                 kind='archestra_symbol',
@@ -314,10 +314,10 @@ def test_required_tags_expressions_and_collect_refs_track_non_constant_overrides
                 show_window='DemoHistory',
                 custom_property_overrides=[
                     CustomPropertyOverride(name='Pen1', value='InTouch:TotalPowerDemo', is_constant=False),
-                    CustomPropertyOverride(name='Pen2', value='Temperatura.Value', is_constant=False),
+                    CustomPropertyOverride(name='Pen2', value='Temperature.Value', is_constant=False),
                     CustomPropertyOverride(name='Pen3', value='DemoEnergy + 1', is_constant=False),
                     CustomPropertyOverride(name='Pen4', value='100', is_constant=False),
-                    CustomPropertyOverride(name='LabelText', value='Presion_Const', is_constant=True),
+                    CustomPropertyOverride(name='LabelText', value='Pressure_Const', is_constant=True),
                 ],
             ),
         ],
@@ -326,18 +326,18 @@ def test_required_tags_expressions_and_collect_refs_track_non_constant_overrides
     assert screen.archestra_symbols() == ['SA_Trend_MultiPen']
     # Non-constant single tag refs (with or without InTouch: prefix) are included;
     # constant strings, numeric literals, and compound arithmetic expressions are excluded from tag list.
-    assert screen.required_tags() == ['Presion_PV', 'Temperatura.Value', 'TotalPowerDemo']
+    assert screen.required_tags() == ['Pressure_PV', 'Temperature.Value', 'TotalPowerDemo']
 
     exprs = screen.expressions()
     cp_exprs = [e for e in exprs if e['link'].startswith('custom property')]
     assert cp_exprs == [
         {'object': 'trend', 'link': 'custom property (Pen1)', 'expression': 'InTouch:TotalPowerDemo'},
-        {'object': 'trend', 'link': 'custom property (Pen2)', 'expression': 'Temperatura.Value'},
+        {'object': 'trend', 'link': 'custom property (Pen2)', 'expression': 'Temperature.Value'},
         {'object': 'trend', 'link': 'custom property (Pen3)', 'expression': 'DemoEnergy + 1'},
         {'object': 'trend', 'link': 'custom property (Pen4)', 'expression': '100'},
     ]
     refs = screen.collect_refs()
-    assert refs['required_tags'] == ['Presion_PV', 'Temperatura.Value', 'TotalPowerDemo']
+    assert refs['required_tags'] == ['Pressure_PV', 'Temperature.Value', 'TotalPowerDemo']
     assert refs['required_windows'] == ['DemoHistory']
     assert refs['archestra_symbols'] == ['SA_Trend_MultiPen']
     assert len(refs['expressions']) == len(exprs)
@@ -367,9 +367,9 @@ def test_preview_svg_renders_green_placeholder_for_archestra_symbol():
                 y=60,
                 width=500,
                 height=300,
-                string_replaces={'LABEL': 'Mezclador'},
+                string_replaces={'LABEL': 'Mixer'},
                 custom_property_overrides=[
-                    CustomPropertyOverride(name='Pen1', value='InTouch:Temperatura', is_constant=False)
+                    CustomPropertyOverride(name='Pen1', value='InTouch:Temperature', is_constant=False)
                 ],
             ),
             Graphic(
@@ -392,9 +392,9 @@ def test_preview_svg_renders_green_placeholder_for_archestra_symbol():
     assert (rect0.get('fill'), rect0.get('stroke')) == ('#ECFDF5', '#059669')
     assert (rect0.get('width'), rect0.get('height')) == ('500', '300')
     text0 = groups[0].find(f'{ns}text')
-    assert text0 is not None and text0.text == 'ArchestrA: SA_Trend_MultiPen (Mezclador)'
+    assert text0 is not None and text0.text == 'ArchestrA: SA_Trend_MultiPen (Mixer)'
     title0 = groups[0].find(f'{ns}title')
-    assert title0 is not None and 'custom property (Pen1): InTouch:Temperatura' in title0.text
+    assert title0 is not None and 'custom property (Pen1): InTouch:Temperature' in title0.text
 
     rect1 = groups[1].find(f'{ns}rect')
     assert rect1 is not None and int(rect1.get('width')) > 0 and int(rect1.get('height')) > 0
@@ -452,12 +452,12 @@ def test_winbuilder_refuses_archestra_symbol_offline_even_with_tagdb_and_windows
                 width=900,
                 height=500,
                 custom_property_overrides=[
-                    CustomPropertyOverride(name='Pen1', value='InTouch:Temperatura', is_constant=False),
+                    CustomPropertyOverride(name='Pen1', value='InTouch:Temperature', is_constant=False),
                 ],
             ),
         ],
     )
-    tag_by_name = {'Temperatura': {'id': 10, 'name': 'Temperatura', 'type': 'IOReal'}}
+    tag_by_name = {'Temperature': {'id': 10, 'name': 'Temperature', 'type': 'IOReal'}}
     win_nums = {'DemoHistory': 3}
 
     # Without tag_by_name

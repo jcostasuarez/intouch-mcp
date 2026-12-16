@@ -122,34 +122,34 @@ def test_decode_tlv_text_cp1252_and_utf16_variants():
     assert tlv.decode_tlv_text(b'\x00') == ''
     assert tlv.decode_tlv_text(b'\x00\x00') == ''
 
-    # CP1252 (including Spanish accents, 1-char, padded, and trailing junk after NUL)
-    assert tlv.decode_tlv_text('Se\xf1al \xe1\xe9\xed\xf3\xfa'.encode('cp1252') + b'\x00') == 'Se\xf1al \xe1\xe9\xed\xf3\xfa'
+    # CP1252 (including accented characters, 1-char, padded, and trailing junk after NUL)
+    assert tlv.decode_tlv_text('CaféSignal \xe1\xe9\xed\xf3\xfa'.encode('cp1252') + b'\x00') == 'CaféSignal \xe1\xe9\xed\xf3\xfa'
     assert tlv.decode_tlv_text(b'A\x00') == 'A'
     assert tlv.decode_tlv_text(b'Hi\x00\x00') == 'Hi'
     assert tlv.decode_tlv_text(b'A\x00XY') == 'A'
 
     # UTF-16LE with BOM
-    utf16_bom = b'\xff\xfe' + 'V\xe1lvula \u20ac \u65e5\u672c'.encode('utf-16-le') + b'\x00\x00'
-    assert tlv.decode_tlv_text(utf16_bom) == 'V\xe1lvula \u20ac \u65e5\u672c'
+    utf16_bom = b'\xff\xfe' + 'CaféValve \u20ac \u65e5\u672c'.encode('utf-16-le') + b'\x00\x00'
+    assert tlv.decode_tlv_text(utf16_bom) == 'CaféValve \u20ac \u65e5\u672c'
 
     # UTF-16BE with BOM
     utf16_be = b'\xfe\xff' + 'Tank_01'.encode('utf-16-be') + b'\x00\x00'
     assert tlv.decode_tlv_text(utf16_be) == 'Tank_01'
 
     # UTF-8 with BOM
-    utf8_bom = b'\xef\xbb\xbf' + 'Presi\xf3n'.encode('utf-8') + b'\x00'
-    assert tlv.decode_tlv_text(utf8_bom) == 'Presi\xf3n'
+    utf8_bom = b'\xef\xbb\xbf' + 'CaféPressure'.encode('utf-8') + b'\x00'
+    assert tlv.decode_tlv_text(utf8_bom) == 'CaféPressure'
 
     # BOM-less UTF-16LE (must NOT truncate to 1 character!)
     assert tlv.decode_tlv_text('CALL Init();'.encode('utf-16-le') + b'\x00\x00') == 'CALL Init();'
     assert tlv.decode_tlv_text('OK'.encode('utf-16-le')) == 'OK'
-    assert tlv.decode_tlv_text('Se\xf1al_1'.encode('utf-16-le') + b'\x00\x00') == 'Se\xf1al_1'
+    assert tlv.decode_tlv_text('CaféSignal_1'.encode('utf-16-le') + b'\x00\x00') == 'CaféSignal_1'
     assert tlv.decode_tlv_text('\u20ac100'.encode('utf-16-le') + b'\x00\x00') == '\u20ac100'
 
     # encode_tlv_text round-trips
     for enc, bom in [('cp1252', False), ('utf-16-le', False), ('utf-16-le', True), ('utf-16-be', True), ('utf-8-sig', False)]:
-        encoded = tlv.encode_tlv_text('Bomba_01', encoding=enc, bom=bom)
-        assert tlv.decode_tlv_text(encoded) == 'Bomba_01'
+        encoded = tlv.encode_tlv_text('Pump_01', encoding=enc, bom=bom)
+        assert tlv.decode_tlv_text(encoded) == 'Pump_01'
 
 
 def test_typed_numeric_helpers():
@@ -351,8 +351,8 @@ def test_public_looks_like_utf16le_and_decode_record_aliases():
     assert tlv.looks_like_utf16le is tlv._looks_like_utf16le
     assert tlv.decode_record is tlv._decode_record
 
-    assert tlv.looks_like_utf16le('Navegación'.encode('utf-16-le') + b'\x00\x00') is True
-    assert tlv.looks_like_utf16le('Navegación'.encode('cp1252') + b'\x00') is False
+    assert tlv.looks_like_utf16le('Café Menu'.encode('utf-16-le') + b'\x00\x00') is True
+    assert tlv.looks_like_utf16le('Café Menu'.encode('cp1252') + b'\x00') is False
     assert tlv.looks_like_utf16le(b'A\x00') is False
 
     raw = tlv.build_record(0x13, b'Main\x00').raw
@@ -408,9 +408,9 @@ def test_detect_payload_text_style_and_encode_matching_roundtrip(sample, expecte
     style = tlv.detect_payload_text_style(sample)
     assert style == expected_style
 
-    reencoded = tlv.encode_matching_tlv_text('Producción', style)
-    assert reencoded == tlv.encode_matching_tlv_text('Producción', sample)
-    assert tlv.decode_tlv_text(reencoded) == 'Producción'
+    reencoded = tlv.encode_matching_tlv_text('Production – A', style)
+    assert reencoded == tlv.encode_matching_tlv_text('Production – A', sample)
+    assert tlv.decode_tlv_text(reencoded) == 'Production – A'
     assert tlv.detect_payload_text_style(reencoded) == expected_style
 
     if expected_style['encoding'] == 'utf-8-sig':
@@ -449,8 +449,8 @@ def test_build_record_fdrdelt_mod4_padding():
         assert reparsed[0].payload == payload
 
     # Concrete regressions from real InTouch 17.3 WindowMaker FdRdElt checks:
-    # "Demo Confirmar\0" (15B -> rem12=26, total=38), "Demo Movimientos\0" (17B -> rem12=26, total=38)
-    for title in ('Demo Confirmar', 'Demo Movimientos'):
+    # "Demo Operation\0" (15B -> rem12=26, total=38), "Demo Adjustments\0" (17B -> rem12=26, total=38)
+    for title in ('Demo Operation', 'Demo Adjustments'):
         r = tlv.build_record(0x0013, tlv.encode_tlv_text(title))
         assert len(r.raw) == 38
         assert len(r.raw) - 12 == 26
