@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "windowsmaker-mcp"
+version = "0.1.0"
+description = "Offline-first local MCP server for engineering and designing Wonderware InTouch 2012 (10.5/10.6) and 2017 (17.x) applications"
+requires-python = ">=3.11"
+dependencies = [
+    "mcp==2.3.0",
+    "pydantic>=2.12,<3",
+    # win32api/win32gui/win32com: native launches, UAC and the WindowMaker UI driver.
+    "pywin32>=306; sys_platform == 'win32'",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=9,<10"]
+
+[project.scripts]
+intouch-mcp = "windowsmaker_mcp.server:main"
+windowsmaker-mcp = "windowsmaker_mcp.server:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
