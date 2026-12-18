@@ -5,17 +5,17 @@ from concurrent.futures import ThreadPoolExecutor
 import configparser
 import csv
 import datetime
+from decimal import Decimal, InvalidOperation
 import fnmatch
 import hashlib
 import io
 import json
-import math
 import shutil
 from pathlib import Path
 import re
 
-from .native import (check_release, launch, launch_driver, legacy_path, pin_application,
-                     require_pinned_application, restore_application)
+from .native import (check_release, launch, launch_driver, legacy_path, pin_application, record_failure,
+                     require_native_ready, require_pinned_application, restore_application)
 from . import binscripts, native_report, project_meta, report_audit
 from . import tagdb
 from .tagdb import NUMERIC_FIELDS, SECTIONS
@@ -107,7 +107,7 @@ def parse_dump(path: Path) -> dict:
     section = None
     seen = set()
     current_headers: list[str] = []
-    for row in csv.reader(io.StringIO(text)):
+    for row in csv.reader(io.StringIO(text), strict=True):
         if not row or not row[0].strip() or row[0].lstrip().startswith(';'):
             continue
         first = row[0].strip()
@@ -151,17 +151,17 @@ def parse_dump(path: Path) -> dict:
     return sections
 
 
-def _field_matches(field: str, expected: str, actual: str | None) -> bool:
-    if actual is None:
+def _field_matches(field: str, expected: str | None, actual: str | None) -> bool:
+    if expected is None or actual is None:
         return False
     if actual == expected:
         return True
     if field.casefold() in NUMERIC_FIELDS:
         try:
-            a, b = float(expected.strip()), float(actual.strip())
-        except ValueError:
+            a, b = Decimal(expected.strip()), Decimal(actual.strip())
+        except InvalidOperation:
             return False
-        return math.isfinite(a) and math.isfinite(b) and a == b
+        return a.is_finite() and b.is_finite() and a == b
     return False
 
 
@@ -179,6 +179,35 @@ def verify_load(review: list[dict], data: dict) -> list[dict]:
             if not _field_matches(key, value, actual):
                 differences.append({'name': expected['name'], 'field': key, 'expected': value, 'actual': actual})
     return differences
+
+
+def verify_dictionary(before: dict, review: list[dict], after: dict) -> list[dict]:
+    """Compare complete native exports, allowing only reviewed changes and defaults on new rows."""
+    def records(data):
+        return {(section, row['Name'].casefold()): row
+                for section, table in data.items() for row in table['records']}
+
+    original, current = records(before), records(after)
+    edits = {(r['section'], r['name'].casefold()): r for r in review}
+    differences = verify_load(review, after)
+    for key, row in original.items():
+        actual = current.get(key)
+        if actual is None:
+            differences.append({'section': key[0], 'name': row['Name'], 'problem': 'missing record'})
+            continue
+        changed = edits.get(key, {}).get('after', {})
+        for field in sorted(row.keys() | actual.keys()):
+            if field not in changed and (field not in row or not _field_matches(field, row[field], actual.get(field))):
+                differences.append({'section': key[0], 'name': row['Name'], 'field': field,
+                                    'expected': row.get(field), 'actual': actual.get(field)})
+        if len(differences) >= 100:
+            return differences[:100]
+    for key in current.keys() - original.keys():
+        if edits.get(key, {}).get('action') != 'create':
+            differences.append({'section': key[0], 'name': current[key]['Name'], 'problem': 'unexpected record'})
+            if len(differences) >= 100:
+                break
+    return differences[:100]
 
 
 def make_patch(sections: dict, changes: list[dict], mode='UPDATE', encoding: str = 'cp1252') -> tuple[bytes, list[dict]]:
@@ -321,13 +350,16 @@ def comparable_scripts(snapshot: dict) -> dict:
 
 
 # Operations that keep a full copy of the working copy in tasks/<id>/backup before running.
-BACKUP_OPERATIONS = ('load_tags', 'window_changes', 'script_changes', 'object_changes', 'resolution_changes')
+BACKUP_OPERATIONS = ('load_tags', 'window_changes', 'script_changes', 'object_changes', 'resolution_changes',
+                     'configuration_changes')
 # Operations that run WindowMaker itself (and so write into its current application).
 WINDOWMAKER_OPERATIONS = ('window_report', 'window_changes', 'script_changes', 'object_changes')
 # Operations driven by the UI driver (uidriver.py) rather than a WindowMaker command file.
 DRIVER_OPERATIONS = ('script_changes', 'object_changes')
 # Task outcomes that left the working copy changed (and can therefore be undone with restore_backup).
 APPLIED = ('verified', 'verification_mismatch', 'failed')
+FINAL_STATES = frozenset((*APPLIED, 'exported', 'partial', 'test_process_completed', 'launch_failed',
+                          'rolled_back', 'restored', 'unknown_after_server_restart'))
 # Files that change without being part of the application (locks, logs, our own INI backups).
 NOISE = ('appedit.lok', '*.log', '*.tmp', '*.mcp-tmp', 'intouch.ini.backup-*')
 SCRIPT_FILES = ('*.csc', '*.dch', '*.nmd', '*.ksc', '*.oes', 'applogic.lgc')
@@ -370,8 +402,30 @@ def file_hashes(root: Path) -> dict[str, tuple[str, str]]:
     return result
 
 
-def _intouch_section_name(parser: configparser.ConfigParser) -> str | None:
-    return next((s for s in parser.sections() if s.casefold() == 'intouch'), None)
+def _intouch_settings(data: bytes) -> dict[str, str]:
+    """Parse a view of INTOUCH.INI without rewriting vendor description fragments."""
+    lines = decode_text(data).splitlines(keepends=True)
+    # The 2017 demo contains unindented prose between numbered AppDesc entries.
+    # Ignore it only inside that block. Keep malformed settings elsewhere fatal.
+    active = False
+    fragment_start = None
+    for index, line in enumerate(lines):
+        text = line.strip()
+        if text.startswith('['):
+            active = text.casefold() == '[intouch]'
+        if active and re.match(r'AppDesc\d+\s*=', text, re.I):
+            if fragment_start is not None:
+                for i in range(fragment_start, index):
+                    lines[i] = '\n'
+            fragment_start = index + 1
+        elif (not active or any(c in text for c in '[]=:\0') or not text
+              or text.startswith((';', '#')) or len(text.split()) < 2):
+            fragment_start = None
+    parser = configparser.ConfigParser(interpolation=None, strict=False)
+    parser.optionxform = str
+    parser.read_string(''.join(lines))
+    section = next((s for s in parser.sections() if s.casefold() == 'intouch'), None)
+    return dict(parser[section]) if section is not None else {}
 
 
 def _task_order_key(task: dict, folder: Path) -> tuple:
@@ -385,11 +439,7 @@ def ini_section(project: Path) -> dict[str, str]:
     path = project / 'INTOUCH.INI'
     if not path.is_file():
         return {}
-    parser = configparser.ConfigParser(interpolation=None, strict=False)
-    parser.optionxform = str
-    parser.read_string(decode_text(path.read_bytes()))
-    section = _intouch_section_name(parser)
-    return dict(parser[section]) if section is not None else {}
+    return _intouch_settings(path.read_bytes())
 
 
 def diff_scripts(before: dict, after: dict) -> list[dict]:
@@ -474,7 +524,8 @@ class Engineering:
             (folder / 'pending.json').unlink()
             return record
 
-    def copy(self, identity):
+    def _copy_path(self, identity: str) -> Path:
+        """Check ownership even when an interrupted switch has temporarily removed app."""
         folder = self.ws.folder('copies', identity)
         record = self.ws.checked_path(folder / 'copy.json')
         if not record.is_file():
@@ -483,6 +534,10 @@ class Engineering:
         info = read_json(record)
         if info.get('copy_id') != identity or Path(info.get('project_path', '')) != target:
             raise ValueError('Working copy identity or location does not match copy.json')
+        return target
+
+    def copy(self, identity):
+        target = self._copy_path(identity)
         if not target.is_dir():
             raise ValueError('Working copy is missing. Check pending tasks with get_engineering_status.')
         if has_links(target):
@@ -525,6 +580,72 @@ class Engineering:
         if self.ws.wm_exe is None:
             raise ValueError('Configured WindowMaker executable not found')
         return self.ws.wm_exe.with_name('dbdump.exe'), f'{legacy_path(target)},{legacy_path(folder)}\\tags.csv,1,1,0'
+
+    def _dbload(self, target: Path, folder: Path) -> tuple[Path, str]:
+        if self.ws.wm_exe is None:
+            raise ValueError('Configured WindowMaker executable not found')
+        return self.ws.wm_exe.with_name('dbload.exe'), f'{legacy_path(target)},{legacy_path(folder)}\\changes.csv,0'
+
+    def _start_checked_load(self, folder: Path, job: dict) -> dict:
+        """An offline CSV omits system tags and some attributes. Obtain a native baseline first."""
+        target = self.copy(job['copy_id'])
+        try:
+            plan = self._native_plan(job)
+            baseline = self.ws.checked_path(folder / 'baseline' / 'tags.csv')
+            job['baseline_sha256'] = hashlib.sha256(baseline.read_bytes()).hexdigest()
+            data = parse_dump(baseline)
+            _, review = make_patch(data, plan['changes'], encoding=detect_encoding(baseline.read_bytes()))
+            for actual, planned in zip(review, plan['review'], strict=True):
+                if (actual['action'] != planned['action']
+                        or any(not _field_matches(field, value, actual['before'].get(field))
+                               for field, value in (planned['before'] or {}).items())):
+                    raise ValueError('Native dictionary differs from the reviewed fields')
+            if hashlib.sha256(baseline.read_bytes()).hexdigest() != job['baseline_sha256']:
+                raise ValueError('Native baseline changed during validation')
+            export = self.ws.checked_path(self.ws.folder('tasks', plan['export_task_id']) / 'tags.csv')
+            if hashlib.sha256(export.read_bytes()).hexdigest() != plan['tags_sha256']:
+                raise ValueError('Reviewed export changed')
+            reviewed = parse_dump(export)
+            for section, table in reviewed.items():
+                present = {row['Name'].casefold() for row in data.get(section, {}).get('records', ())}
+                if any(row['Name'].casefold() not in present for row in table['records']):
+                    raise ValueError('Native baseline is missing records from the reviewed export')
+            payload, _ = make_patch(reviewed, plan['changes'], encoding=detect_encoding(export.read_bytes()))
+            if self.ws.checked_path(folder / 'changes.csv').read_bytes() != payload:
+                raise ValueError('DBLoad payload changed')
+            self._check_before(target, plan)
+            check_native_project(target)
+            require_native_ready()
+            require_pinned_application(target)
+            # A restart from this point must never launch a second UPDATE.
+            job.pop('reading_baseline')
+            write_json(folder / 'task.json', job)
+            process = launch(*self._dbload(target, folder), target, job['allow_elevation'])
+        except (ValueError, OSError, csv.Error, RuntimeError, KeyError) as exc:
+            job.pop('reading_baseline', None)
+            job.update(status='rolled_back', failed_copy=self._roll_back(folder, target),
+                       error=f'Could not validate the native tag baseline or start UPDATE: {exc}')
+        else:
+            self.processes[job['task_id']] = process
+            job.update(pid=process.pid)
+        write_json(folder / 'task.json', job)
+        return job
+
+    def _verify_loaded_dictionary(self, folder: Path, job: dict, data: dict) -> list[dict]:
+        plan = self._native_plan(job)
+        if plan.get('native_export'):
+            path = self.ws.folder('tasks', plan['export_task_id']) / 'tags.csv'
+            digest = plan['tags_sha256']
+        else:
+            path = folder / 'baseline' / 'tags.csv'
+            digest = job.get('baseline_sha256')
+        self.ws.checked_path(path)
+        if not digest or hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+            raise ValueError('Missing or altered baseline for tag verification')
+        before = parse_dump(path)
+        if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+            raise ValueError('Baseline changed during tag verification')
+        return verify_dictionary(before, plan['review'], data)
 
     def _windowmaker(self, target: Path, folder: Path) -> tuple[Path, str]:
         if self.ws.wm_exe is None:
@@ -593,7 +714,7 @@ class Engineering:
         if (not ID_PATTERN.fullmatch(job.get('restore_id', ''))
                 or not re.fullmatch(r'failed_app(?:-[0-9]+)?', job.get('failed_name', ''))):
             raise ValueError('Invalid rollback identity')
-        target = self.ws.checked_path(self.ws.folder('copies', job['copy_id']) / 'app')
+        target = self._copy_path(job['copy_id'])
         failed = self.ws.checked_path(folder / job['failed_name'])
         candidate = self.ws.checked_path(folder / f"restoring-{job['restore_id']}")
         if not failed.exists():
@@ -604,7 +725,8 @@ class Engineering:
             if tree_digest(candidate) != job['backup_sha256'] or tree_digest(failed) != job['replaced_sha256']:
                 raise ValueError('Interrupted rollback failed integrity check')
             candidate.rename(target)
-        if candidate.exists() or tree_digest(target) != job['backup_sha256']:
+        if (candidate.exists() or tree_digest(target) != job['backup_sha256']
+                or tree_digest(failed) != job['replaced_sha256']):
             raise ValueError('Ambiguous rollback. Preserve both directories.')
         job.update(status='rolled_back', failed_copy=str(failed), recovered_after_restart=True)
         write_json(folder / 'task.json', job)
@@ -739,17 +861,13 @@ class Engineering:
     @staticmethod
     def _allowed_edits(info: dict, result: dict, ctx: dict) -> set[str]:
         """Limit the files the offline operation may change, even if domain verification succeeds."""
-        names = set(result.get('removed_caches', []))
-        if info['kind'] == 'windows':
-            names.add('ww_wdws.ndx')
+        names = set()
+        if info['kind'] == 'configuration':
+            names.add('INTOUCH.INI')
+        elif info['kind'] == 'windows':
             if info.get('mapping_updates'):
                 names.add(winobjects.MAPPING_TABLE_FILE)
-            names.update(item['file'] for item in result['applied'])
-            for change in info['changes']:
-                if change['action'] == 'replace':
-                    number = ctx['before_index'].get(change['window'])
-                    if number is not None:
-                        names.add(winfiles.window_file_name(number))
+            names.update(ctx['window_hashes'])
         elif info['kind'] == 'resolution':
             names.add('vers_res.inf')
             names.update(item['file'] for item in info['review'])
@@ -760,8 +878,36 @@ class Engineering:
         elif info['kind'] == 'scripts':
             names.update(info['expected_files'])
             names.update(info.get('expected_window_files', {}))
-            names.update(result['removed_files'])
+            names.update(info['before_files'].keys() - info['expected_files'].keys())
+            for item in result['applied']:
+                if item['action'] == 'delete':
+                    names.add(Path(item['file']).with_suffix(scriptfiles.BACKUP_EXTENSIONS[item['kind']]).name)
+        for cache in result.get('removed_caches', ()):
+            if re.fullmatch(r'windowcache\.inf|win[0-9]{5}\.(?:wvw|bmp|wbk|hed)', cache, re.I):
+                names.add(cache)
         return {name.casefold() for name in names}
+
+    @staticmethod
+    def _final_mismatches(info: dict, ctx: dict, result: dict, after: dict[str, bytes]) -> list[str]:
+        """Compare expectations with the very same file hashes used to authorize publication."""
+        expected = {**info.get('expected_files', {}), **info.get('expected_window_files', {}),
+                    **ctx.get('window_hashes', {})}
+        if info['kind'] == 'objects':
+            for item in info['expected'].values():
+                expected[item['file']] = item['sha256_after']
+        if info.get('mapping_expected_sha256'):
+            expected[winobjects.MAPPING_TABLE_FILE] = info['mapping_expected_sha256']
+        if info['kind'] == 'scripts':
+            for name in info['before_files'].keys() - info['expected_files'].keys():
+                expected[name] = None
+        if info['kind'] == 'resolution':
+            expected.setdefault('vers_res.inf', None)
+        for name in result.get('removed_caches', ()):
+            expected[name] = None
+        actual = {k.casefold(): v.hex() for k, v in after.items()}
+        if len(actual) != len(after):
+            raise ValueError('Ambiguous case-insensitive project filenames')
+        return [name for name, digest in expected.items() if actual.get(name.casefold()) != digest]
 
     def _run_offline_transaction(
         self,
@@ -770,7 +916,7 @@ class Engineering:
         target: Path,
         operation: str,
         label: str,
-        patch: Path,
+        patch: Path | None,
         info: dict,
         validate: Callable[[], dict],
         apply_and_verify: Callable[[Path, Path, dict], tuple[list[str], dict, dict]],
@@ -781,6 +927,7 @@ class Engineering:
         before = {}
         if tree_digest(target, before) != info['before_sha256']:
             raise ValueError('Working copy changed since preparation; prepare again')
+        ctx['before_hashes'] = {k.casefold(): v.hex() for k, v in before.items()}
         self._checked_windows(target)
         # No offline transaction is allowed to change tagname.x. Changed standalone
         # scripts are also checked by the script verifier before publication.
@@ -792,7 +939,7 @@ class Engineering:
         job = {
             'task_id': identity, 'copy_id': copy_id, 'operation': operation,
             'execution_mode': 'offline', 'status': 'staging', 'allow_elevation': False,
-            'sequence': self._next_sequence(), 'patch_id': info['patch_id'],
+            'sequence': self._next_sequence(), 'patch_id': info.get('patch_id'),
             'review': info['review'], 'backup_sha256': info['before_sha256'],
             **(extra_job or {}),
         }
@@ -802,8 +949,9 @@ class Engineering:
         write_json(folder / 'task.json', job)
         try:
             stage_verified_tree(target, candidate, job['backup_sha256'])
-            info['applied_by'] = identity
-            write_json(patch / 'patch.json', info)
+            if patch is not None:
+                info['applied_by'] = identity
+                write_json(patch / 'patch.json', info)
             problems, success, mismatch = apply_and_verify(candidate, folder, ctx)
             if not problems:
                 self._checked_windows(candidate)
@@ -813,9 +961,13 @@ class Engineering:
                 allowed = self._allowed_edits(info, success, ctx)
                 changed = sorted(k for k in before.keys() | after.keys() if before.get(k) != after.get(k))
                 unexpected = [k for k in changed if k.casefold() not in allowed]
+                mismatches = self._final_mismatches(info, ctx, success, after)
                 if unexpected:
                     problems = ['Files outside the edit changed']
                     mismatch = {'problems': problems, 'unexpected_files': unexpected[:25]}
+                elif mismatches:
+                    problems = ['Final file contents differ from the planned edit']
+                    mismatch = {'problems': problems, 'mismatched_files': mismatches[:25]}
             if problems:
                 job.update(status='verification_mismatch', rolled_back=True, **mismatch,
                            error=f'{label} verification failed. The staged edits were not published.')
@@ -837,13 +989,15 @@ class Engineering:
 
     def _recover_publication(self, folder: Path, job: dict) -> dict:
         """Resolve a crash while staging or between the two directory renames."""
-        target = self.ws.checked_path(self.ws.folder('copies', job['copy_id']) / 'app')
+        target = self._copy_path(job['copy_id'])
         restoring = job['status'] == 'restoring'
         previous = self.ws.checked_path(folder / ('replaced_app' if restoring else 'backup'))
         if restoring and not ID_PATTERN.fullmatch(job.get('restore_id', '')):
             raise ValueError('Invalid restore transaction identity')
         candidate = self.ws.checked_path(folder / (f"restore-{job['restore_id']}" if restoring else 'candidate'))
         old_digest = job['replaced_sha256'] if restoring else job['backup_sha256']
+        if restoring and tree_digest(folder / 'backup') != job['backup_sha256']:
+            raise ValueError('Restore backup integrity check failed. Preserve all directories.')
         if previous.exists():
             if tree_digest(previous) != old_digest:
                 raise ValueError('Previous application failed integrity check. Preserve both directories.')
@@ -859,6 +1013,9 @@ class Engineering:
                 job.update(status='verified', rolled_back=False)
         elif not target.is_dir():
             raise ValueError('Missing working copy. Preserve the task for manual recovery.')
+        elif tree_digest(target) != old_digest:
+            raise ValueError('Ambiguous interrupted operation: working copy failed integrity check. '
+                             'Preserve all directories for recovery.')
         elif restoring:
             job.update(status=job.pop('previous_status'), restore_interrupted=True)
         else:
@@ -874,8 +1031,11 @@ class Engineering:
             if (task['status'] == 'unknown_after_server_restart' and task['operation'] in BACKUP_OPERATIONS
                     and task['task_id'] != undo):
                 raise ValueError(f"Unverified task. Use restore_backup({task['task_id']}) before editing.")
+            if (task.get('native_incident') and task.get('backup_sha256') and not task.get('backup_reviewed')
+                    and task['task_id'] != undo and task['status'] in ('rolled_back', 'restored')):
+                raise ValueError('Pending native incident. Preserve the restored copy and backup for review.')
             if ((task.get('app_directory') and not task['app_directory'].get('restored'))
-                    or task['status'] in ('staging', 'publishing', 'restoring', 'rolling_back', 'pinning', 'running', 'verifying')):
+                    or task['status'] not in FINAL_STATES):
                 raise ValueError(f"Pending task. Call get_engineering_status({task['task_id']}) before editing.")
 
     def _run_offline_task(
@@ -1004,11 +1164,17 @@ class Engineering:
                             raise ValueError('Window patch changed after preparation')
                         screens[sid] = sc
             before_index = {entry['title']: entry['number'] for entry in read_window_index(target)}
-            return {'screens': screens, 'before_index': before_index}
+            return {'screens': screens, 'before_index': before_index, 'window_hashes': {}}
 
         def _apply_and_verify(target: Path, _folder: Path, ctx: dict) -> tuple[list[str], dict, dict]:
             screens = ctx['screens']
             before_index = ctx['before_index']
+            expected_files = ctx['window_hashes']
+            # Track intended bytes independently of later writes, including number reuse.
+            if any(c['action'] != 'update_properties' for c in info['changes']):
+                _, encoding, newline = winfiles.read_index_file(target, strict=True)
+                rows = ''.join(f'{number:5d} {title}{newline}' for title, number in info['expected_index'].items())
+                expected_files['ww_wdws.ndx'] = hashlib.sha256(encode_text(rows, encoding)).hexdigest()
             applied: list[dict] = []
             removed_caches: list[str] = []
             seen_caches: set[str] = set()
@@ -1033,6 +1199,7 @@ class Engineering:
                         create_kwargs['tag_by_name'] = tag_by_name
                     if action == 'replace' and change['window'].casefold() != sc.title.casefold():
                         del_res = winfiles.delete_window(target, change['window'])
+                        expected_files[winfiles.window_file_name(del_res['number'])] = None
                         for cname in del_res.get('removed_caches', ()):
                             if cname.casefold() not in seen_caches:
                                 seen_caches.add(cname.casefold())
@@ -1047,6 +1214,7 @@ class Engineering:
                             target, sc, replace=(action == 'replace'), **create_kwargs
                         )
                     path = winfiles.window_file_path(target, step_item['number'])
+                    expected_files[path.name] = hashlib.sha256(expected).hexdigest()
                     doc = winobjects.checked_window(path, sc.title)
                     numbers = {row['title']: row['number'] for row in read_window_index(target)}
                     content_errors.extend(winbuilder.screen_mismatches(
@@ -1063,14 +1231,21 @@ class Engineering:
                     if action != 'delete':
                         number = next(e['number'] for e in read_window_index(target)
                                       if e['title'].casefold() == change['window'].casefold())
-                        raw = winfiles.window_file_path(target, number).read_bytes()
+                        source = winfiles.window_file_path(target, number)
+                        raw = source.read_bytes()
+                        prior = expected_files.get(source.name, ctx['before_hashes'].get(source.name.casefold()))
+                        if hashlib.sha256(raw).hexdigest() != prior:
+                            raise ValueError(f'{source.name}: unexpected change between window edits')
                         updates = dict(change.get('properties') or {})
                         if action in ('duplicate', 'rename'):
                             updates['title'] = change['new_name']
                         expected = winfiles.edit_win_header_bytes(raw, updates)
                     step_res = winfiles.apply_offline_window_ops(target, [change])
-                    if action != 'delete':
+                    if action == 'delete':
+                        expected_files[winfiles.window_file_name(step_res['applied'][0]['number'])] = None
+                    else:
                         written = winfiles.window_file_path(target, step_res['applied'][0]['number'])
+                        expected_files[written.name] = hashlib.sha256(expected).hexdigest()
                         if written.read_bytes() != expected:
                             content_errors.append(f'{written.name}: unexpected binary changes')
                         elif step in duplicates:
@@ -1078,6 +1253,7 @@ class Engineering:
                             if number != step_res['applied'][0]['number']:
                                 raise ValueError('Unexpected window number for ArchestrA duplicate')
                             qualified = winobjects.requalify_window_symbols(expected, number)
+                            expected_files[written.name] = hashlib.sha256(qualified).hexdigest()
                             atomic_write_bytes(written, qualified)
                             if written.read_bytes() != qualified:
                                 content_errors.append(f'{written.name}: ArchestrA duplication failed')
@@ -1779,8 +1955,11 @@ class Engineering:
             for task in self._tasks(native_only=True):
                 if task.get('app_directory') and not task['app_directory'].get('restored'):
                     raise ValueError(f"Pending native task. Call get_engineering_status({task['task_id']}) first.")
+                if task['copy_id'] == copy_id and task.get('native_incident') and not task.get('backup_sha256'):
+                    raise ValueError('This copy had an unverified native exit without a backup. Use a fresh copy.')
             if len(str(target)) > 114:
                 raise ValueError('Use a shorter workspace path')
+            require_native_ready()
             if operation in WINDOWMAKER_OPERATIONS:
                 check_release(self.ws.wm_exe, ui_driver=operation in DRIVER_OPERATIONS)
             identity = new_id()
@@ -1853,6 +2032,7 @@ class Engineering:
 
             if info is not None:
                 self._check_before(target, info)
+                extra_job['tested_sha256'] = info['integrity_sha256']
             sequence = self._next_sequence()
             executable = parameters = None
             folder.mkdir(parents=True)
@@ -1863,9 +2043,13 @@ class Engineering:
                 if operation == 'export_tags':
                     executable, parameters = self._dbdump(target, folder)
                 elif operation in ('test_tags', 'load_tags'):
-                    (folder / 'changes.csv').write_bytes(csv_bytes)
-                    executable = self.ws.wm_exe.with_name('dbload.exe')
-                    parameters = f'{legacy_path(target)},{legacy_path(folder)}\\changes.csv,0'
+                    atomic_write_bytes(folder / 'changes.csv', csv_bytes)
+                    if operation == 'load_tags' and not info.get('native_export'):
+                        job['reading_baseline'] = True
+                        (folder / 'baseline').mkdir()
+                        executable, parameters = self._dbdump(target, folder / 'baseline')
+                    else:
+                        executable, parameters = self._dbload(target, folder)
                 elif operation == 'window_report':
                     (folder / 'report').mkdir()
                     (folder / 'commands.txt').write_bytes(cmd_bytes)
@@ -1918,23 +2102,21 @@ class Engineering:
             write_json(folder / 'task.json', job)
             return job
 
-    def _finished_without_handle(self, folder: Path, job: dict) -> bool:
-        """After a server restart the process handle is gone; decide from the output files."""
-        operation = job['operation']
-        if operation == 'test_tags' or (operation == 'load_tags' and job['status'] == 'running'):
-            return False  # DBLoad's only result is its exit code
-        if running_intouch():
-            return False
-        if operation in DRIVER_OPERATIONS:
-            result = folder / 'driver_result.json'
-            if not result.is_file():
-                return False
-            driver = read_json(result)
-            # A saved object edit is followed by a report export in the same driver run.
-            report_due = ('save_popups' in driver and not driver['save_popups'] and not driver.get('still_running')
-                          and operation == 'object_changes')
-            return not report_due or 'report_exit' in driver
-        return True
+    @staticmethod
+    def _native_program(job: dict) -> str:
+        if job['operation'] in DRIVER_OPERATIONS:
+            return 'uidriver'
+        if job['operation'] in WINDOWMAKER_OPERATIONS:
+            return 'wm.exe'
+        if job['operation'] == 'export_tags' or job.get('reading_baseline') or job['status'] == 'verifying':
+            return 'dbdump.exe'
+        return 'dbload.exe'
+
+    @staticmethod
+    def _incident(folder: Path, job: dict, program: str, code: int | None, reason: str) -> None:
+        job['native_incident'] = record_failure(program, code, job=job, reason=reason)
+        # The rollback journal inherits this record, even if the server dies during a rename.
+        write_json(folder / 'task.json', job)
 
     def status(self, identity):
         with self.ws.exclusive():
@@ -1946,7 +2128,7 @@ class Engineering:
                 write_json(self.ws.folder('tasks', identity) / 'task.json', job)
             if job['status'] == 'unknown_after_server_restart':
                 self.ws.require_native()
-                if running_intouch():
+                if not job.get('native_incident') or running_intouch():
                     return job
                 # A lost DBLoad exit code cannot be reconstructed. Require an explicit undo.
                 if job.get('backup_sha256'):
@@ -1954,6 +2136,8 @@ class Engineering:
                 write_json(self.ws.folder('tasks', identity) / 'task.json', job)
             if pinned and not pinned.get('restored') and job['status'] not in ('running', 'verifying'):
                 self.ws.require_native()
+                if running_intouch():
+                    return {**job, 'status': 'running', 'next_step': 'Close InTouch and poll again to restore win.ini.'}
                 job['app_directory'] = restore_application(pinned)
                 record = self.ws.folder('tasks', identity) / 'task.json'
                 write_json(record, {**read_json(record), 'app_directory': job['app_directory']})
@@ -1980,25 +2164,76 @@ class Engineering:
             process = self.processes.get(identity)
             if job['status'] in ('running', 'verifying'):
                 self.ws.require_native()
+                program = self._native_program(job)
                 if process is not None:
                     code = process.poll()
                     if code is None:
                         return job
-                elif self._finished_without_handle(folder, job):
-                    code = None
-                    job['recovered_after_restart'] = True
+                    # The driver process can exit before its WindowMaker child.
+                    if running_intouch():
+                        return {**job, 'next_step': 'Close InTouch and poll again. The profile remains reserved.'}
+                elif job.get('waiting_for_exit') and not running_intouch():
+                    # A previously observed orphan requires rollback even after a restart.
+                    code = job.get('exit_code')
                 else:
+                    if not running_intouch():
+                        job['exit_code'] = None
+                        self._incident(folder, job, program, None, 'lost_process_handle')
                     return {**job, 'status': 'unknown_after_server_restart',
-                            'next_step': 'The server restarted while this task ran. Close any InTouch program, then '
-                                         'export_tag_dictionary or export_window_report to check the working copy; '
-                                         'restore_backup undoes a change that has a backup.'}
+                            'next_step': 'Close InTouch and poll again if still running. An unobserved exit cannot '
+                                         'be verified from output files. Recover the profile and use a fresh copy.'}
                 job['exit_code'] = code
+                normal = (0, 1) if program in ('dbdump.exe', 'dbload.exe') else (0,)
+                if type(code) is not int or code not in normal:
+                    self._incident(folder, job, program, code, 'abnormal_exit')
+                elif (self.copy(job['copy_id']) / 'appedit.lok').exists():
+                    self._incident(folder, job, program, code, 'edit_lock_after_exit')
+                if job['operation'] in BACKUP_OPERATIONS and (
+                        not job.get('backup_sha256') or tree_digest(folder / 'backup') != job['backup_sha256']):
+                    raise ValueError('Native backup failed integrity check. Preserve the task and working copy.')
+                if job.get('native_incident'):
+                    incident = job['native_incident']
+                    job.pop('waiting_for_exit', None)
+                    job.pop('next_step', None)
+                    job['error'] = (f"{incident['program']} {incident['reason']} "
+                                    f"({incident['exit_hex'] or 'unknown exit'}). Native recovery required.")
+                    if job.get('backup_sha256'):
+                        if (self.copy(job['copy_id']) / 'appedit.lok').exists():
+                            return {**job, 'next_step': 'Edit lock remains. Preserve both trees and resolve ownership '
+                                                        'before polling again for rollback.'}
+                        job.update(status='rolled_back', failed_copy=self._roll_back(folder, self.copy(job['copy_id'])))
+                    else:
+                        job['status'] = 'failed'
+                    write_json(folder / 'task.json', job)
+                    return job
+                if job['operation'] in DRIVER_OPERATIONS:
+                    try:
+                        driver = self._driver_output(folder, job)
+                    except (OSError, ValueError):
+                        driver = None
+                    if not isinstance(driver, dict):
+                        driver = {}
+                    if driver.get('still_running'):
+                        job.update(waiting_for_exit=True, next_step='Close WindowMaker and poll again for rollback.')
+                        self._incident(folder, job, 'wm.exe', None, 'outlived_driver')
+                        return job
+                    child = driver.get('exit_code')
+                    if type(child) is not int or child != 0 or driver.get('crashed'):
+                        self._incident(folder, job, 'wm.exe', child, 'driver_child_failure')
+                        job.update(status='rolled_back', failed_copy=self._roll_back(folder, self.copy(job['copy_id'])),
+                                   error='Driver or WindowMaker exit was unsuccessful. Restored the verified backup.')
+                        write_json(folder / 'task.json', job)
+                        return job
+                    if 'report_exit' in driver and (type(driver['report_exit']) is not int or driver['report_exit']):
+                        self._incident(folder, job, 'wm.exe', driver['report_exit'], 'report_exit_failure')
                 if job['operation'] in ('window_report', 'window_changes'):
                     return self.finish_windowmaker(folder, job)
                 if job['operation'] == 'script_changes':
                     return self.finish_scripts(folder, job)
                 if job['operation'] == 'object_changes':
                     return self.finish_objects(folder, job)
+                if job['operation'] == 'load_tags' and job.get('reading_baseline'):
+                    return self._start_checked_load(folder, job)
                 dumping = job['operation'] == 'export_tags' or job['status'] == 'verifying'
                 if dumping:
                     # DBDump's exit code is not a success signal (observed: 1 on success, 0 on
@@ -2006,7 +2241,7 @@ class Engineering:
                     dump = folder / 'tags.csv'
                     try:
                         data = parse_dump(dump) if dump.is_file() else None
-                    except ValueError as exc:
+                    except (ValueError, OSError, csv.Error) as exc:
                         data, job['error'] = None, f'Unreadable DBDump output: {exc}'
                     if data is None:
                         reason = job.get('error', 'DBDump produced no tag export; check the vendor log (SMC Logger)')
@@ -2034,6 +2269,7 @@ class Engineering:
                     target = self.copy(job['copy_id'])
                     try:
                         check_native_project(target)
+                        require_native_ready()
                         require_pinned_application(target)
                         process = launch(*self._dbdump(target, folder), target, job['allow_elevation'])
                     except Exception as exc:
@@ -2051,9 +2287,13 @@ class Engineering:
                     job['sections'] = {k: len(v['records']) for k, v in data.items()}
                     job['tags_sha256'] = hashlib.sha256(dump.read_bytes()).hexdigest()
                     job['tagname_x_sha256'] = self._tagname_x_sha256(self.copy(job['copy_id']))
+                    job['export_tree_sha256'] = tree_digest(self.copy(job['copy_id']))
                     job['status'] = 'exported'
                     if job['operation'] == 'load_tags':
-                        differences = verify_load(job['review'], data)
+                        try:
+                            differences = self._verify_loaded_dictionary(folder, job, data)
+                        except (OSError, ValueError, KeyError, csv.Error) as exc:
+                            differences = [{'problem': f'Cannot verify complete dictionary: {exc}'}]
                         if differences:
                             if (folder / 'backup').is_dir():
                                 target = self.copy(job['copy_id'])
@@ -2113,7 +2353,8 @@ class Engineering:
         (folder / 'changes.csv').write_bytes(raw)
         result = {'patch_id': identity, 'copy_id': task['copy_id'], 'export_task_id': export_task_id,
                   'changes': changes, 'review': review, 'csv_path': str(folder / 'changes.csv'),
-                  'tags_sha256': task['tags_sha256']}
+                  'tags_sha256': task['tags_sha256'],
+                  'native_export': task.get('execution_mode') != 'offline' and task.get('export_tree_sha256') == before}
         self._save_patch(folder, result, before)
         return result
 
@@ -2121,12 +2362,14 @@ class Engineering:
         with self.ws.exclusive() if changes else self.ws.mutex:
             target = self.copy(copy_id)
             path = target / 'INTOUCH.INI'
+            if changes:
+                self.idle(native=False)
+                self._require_settled(copy_id)
+                if (target / 'appedit.lok').exists():
+                    raise ValueError('Working copy is being edited')
+                before = tree_digest(target)
             original = path.read_bytes()
-            parser = configparser.ConfigParser(interpolation=None, strict=False)
-            parser.optionxform = str
-            parser.read_string(decode_text(original))
-            section = _intouch_section_name(parser)
-            section_items = list(parser[section].items()) if section is not None else []
+            section_items = _intouch_settings(original).items()
             config_by_cf = {k.casefold(): k for k in CONFIG}
             if not changes:
                 current = {}
@@ -2136,10 +2379,6 @@ class Engineering:
                         current[canonical] = v
                 return {'settings': current, 'editable_ranges': CONFIG,
                         'not_set': sorted(k for k in CONFIG if k not in current)}
-            self.idle(native=False)
-            self._require_settled(copy_id)
-            if (target / 'appedit.lok').exists():
-                raise ValueError('Working copy is being edited')
             existing_cf = {k.casefold(): v for k, v in section_items}
             diff = {}
             for key, value in changes.items():
@@ -2182,15 +2421,27 @@ class Engineering:
             if not found_section or pending:
                 raise ValueError('InTouch section not found')
             encoding = detect_encoding(original)
-            backup = path.with_name(f'INTOUCH.INI.backup-{new_id()}')
-            atomic_write_bytes(backup, original)
-            if backup.read_bytes() != original or path.read_bytes() != original or (target / 'appedit.lok').exists():
-                raise ValueError('Configuration changed or backup check failed')
             updated = encode_text(''.join(output), encoding)
-            atomic_write_bytes(path, updated)
-            if path.read_bytes() != updated:
-                raise ValueError(f'Configuration verification failed. Original preserved in {backup}')
-            return {'copy_id': copy_id, 'changes': diff, 'backup': str(backup), 'original_project_modified': False}
+            info = {'kind': 'configuration', 'before_sha256': before,
+                    'review': [{'setting': k, **v} for k, v in diff.items()],
+                    'expected_files': {path.name: hashlib.sha256(updated).hexdigest()}}
+
+            def apply_settings(candidate: Path, folder: Path, _ctx: dict):
+                staged = candidate / path.name
+                if staged.read_bytes() != original:
+                    raise ValueError('Configuration changed during preparation')
+                atomic_write_bytes(staged, updated)
+                actual = {k.casefold(): v for k, v in ini_section(candidate).items()}
+                expected = {**existing_cf, **{k.casefold(): str(v) for k, v in changes.items()}}
+                if staged.read_bytes() != updated or actual != expected:
+                    return ['Configuration verification failed'], {}, {'problems': ['Configuration mismatch']}
+                return [], {'changes': diff, 'backup': str(folder / 'backup' / path.name),
+                            'original_project_modified': False}, {}
+
+            return self._run_offline_transaction(
+                copy_id=copy_id, target=target, operation='configuration_changes', label='Configuration update',
+                patch=None, info=info, validate=dict, apply_and_verify=apply_settings,
+            )
 
     # ------------------------------------------------------------------ windows
 
@@ -2210,7 +2461,7 @@ class Engineering:
         (folder / 'commands.txt').write_bytes(Engineering._report_command_bytes(folder))
 
     def _native_report_titles(self, folder: Path, job: dict) -> list[str]:
-        native_report.check_exit(job.get('exit_code'), recovered=job.get('recovered_after_restart', False))
+        native_report.check_exit(job.get('exit_code'))
         target = self.copy(job['copy_id'])
         if (target / 'appedit.lok').exists():
             raise ValueError('WindowMaker left an edit lock after the report. Inspect the working copy before retrying.')
@@ -2227,6 +2478,57 @@ class Engineering:
                                           exit_confirmed=job.get('exit_code') == 0)
         return list(pages)
 
+    def _native_plan(self, job: dict) -> dict:
+        path = self.ws.folder('patches', job['patch_id']) / 'patch.json'
+        info = read_json(self.ws.checked_path(path))
+        if (info.get('patch_id') != job['patch_id'] or info.get('copy_id') != job['copy_id']
+                or self._patch_digest(info) != job.get('tested_sha256')
+                or info.get('integrity_sha256') != job.get('tested_sha256')):
+            raise ValueError('Cannot verify the original native change plan')
+        return info
+
+    def _verify_native_windows(self, folder: Path, job: dict, target: Path) -> None:
+        if job.get('exit_code') != 0:
+            raise ValueError(f"WindowMaker did not exit successfully: {job.get('exit_code')}")
+        if (target / 'appedit.lok').exists():
+            raise ValueError('WindowMaker left an edit lock')
+        plan = self._native_plan(job)
+        backup = folder / 'backup'
+        if window_titles(target) != plan['expected']:
+            raise ValueError('Window index differs from the reviewed plan')
+        counts = self._checked_windows(target)
+        numbers = {item['title']: item['number'] for item in read_window_index(target)}
+        originals = {item['title']: item['number'] for item in read_window_index(backup)}
+        touched = {step.get('window', '').casefold() for step in plan['changes'] if step.get('window')}
+        for title, number in originals.items():
+            if title.casefold() in touched:
+                continue
+            if (numbers.get(title) != number or winfiles.window_file_path(target, number).read_bytes()
+                    != winfiles.window_file_path(backup, number).read_bytes()):
+                raise ValueError(f'Unrelated window {title!r} changed during native import')
+        for step in plan['review']:
+            if step['action'] not in ('create', 'replace'):
+                continue
+            title = step['result_title']
+            if counts.get(title) != step['objects']:
+                raise ValueError(f'Wrong object_count for {title!r}')
+            path = winfiles.window_file_path(target, numbers[title])
+            if title in originals and path.read_bytes() == winfiles.window_file_path(backup, originals[title]).read_bytes():
+                raise ValueError(f'Cannot confirm replacement of unchanged window {title!r}')
+            sid = step['screen_id']
+            screen = self.ws.load(sid)
+            if self._patch_digest(screen.model_dump(mode='json')) != plan['screen_sha256'][sid]:
+                raise ValueError('Screen changed during native execution')
+            header = binscripts.window_header(path)
+            if header.get('background') != screen.background.upper():
+                raise ValueError(f'{title!r}: unexpected background after native import')
+            fields = ('width', 'height', 'window_type', 'comment', 'on_show', 'on_hide', 'while_showing')
+            for key in fields:
+                if normalized(header.get(key)) != normalized(getattr(screen, key)):
+                    raise ValueError(f'{title!r}: unexpected {key} after native import')
+            if screen.while_showing and header.get('while_showing_ms') != screen.script_frequency_ms:
+                raise ValueError(f'{title!r}: unexpected timer after native import')
+
     def finish_windowmaker(self, folder: Path, job: dict) -> dict:
         log = folder / 'commands.log'
         if log.is_file():
@@ -2238,29 +2540,20 @@ class Engineering:
                 job.update(status='failed', error=str(exc))
         else:
             target = self.copy(job['copy_id'])
-            actual = window_titles(target)
-            expected = job['expected_windows']
             try:
-                counts = self._checked_windows(target)
-                for step in job.get('review', []):
-                    if step['action'] in ('create', 'replace') and counts.get(step['result_title']) != step['objects']:
-                        raise ValueError(f"Wrong object_count for {step['result_title']!r}")
-            except (ValueError, OSError) as exc:
+                self._verify_native_windows(folder, job, target)
+            except (ValueError, OSError, KeyError) as exc:
                 job['verification_error'] = str(exc)
-            if 'verification_error' not in job and [t.casefold() for t in actual] == [t.casefold() for t in expected]:
+                failed = self._roll_back(folder, target)
+                job.update(status='rolled_back', failed_copy=failed,
+                           error=f'WindowMaker verification failed ({exc}). Restored the verified backup.')
+            else:
                 job['status'] = 'verified'
                 created_windows = [r['result_title'] for r in job.get('review', []) if r['action'] in ('create', 'replace')]
                 if created_windows:
                     # The XML import silently drops an object whose link expression does not resolve.
                     job['next_step'] = ('Run export_window_report and check that object_count of '
                                         f'{created_windows} equals the objects in the review.')
-            else:
-                # WindowMaker skips a failed command and continues; never leave a half-applied copy.
-                failed = self._roll_back(folder, target)
-                job.update(status='rolled_back', actual_windows=actual, failed_copy=failed,
-                           error='Saved window index did not match the plan; the working copy was restored from backup. '
-                                 'WindowMaker rejects an XML window whose scripts or links use unknown tags or do not compile; '
-                                 'check log_tail and the tag dictionary.')
         write_json(folder / 'task.json', job)
         return job
 
@@ -2363,19 +2656,14 @@ class Engineering:
 
     def finish_scripts(self, folder: Path, job: dict) -> dict:
         target = self.copy(job['copy_id'])
-        info = read_json(self.ws.folder('patches', job['patch_id']) / 'patch.json')
-        driver = self._driver_output(folder, job)
+        info = self._native_plan(job)
+        driver = job['driver']
         problems = []
         if driver is None:
             problems.append('The UI driver produced no result (was the UAC prompt declined?)')
         else:
             if driver.get('error'):
                 problems.append(driver['error'].strip().splitlines()[-1])
-            if driver.get('still_running'):
-                job.update(status='failed', backup=str(folder / 'backup'),
-                           error='WindowMaker is still open; close it, then call restore_backup with this task_id')
-                write_json(folder / 'task.json', job)
-                return job
             failed = [e for e in driver['edits'] if e['status'] != 'saved']
             problems += [f'edit {e["id"]}: {e.get("error")} {e.get("popups") or ""}'.strip() for e in failed]
             if len(driver['edits']) != len(info['edits']):
@@ -2725,17 +3013,12 @@ class Engineering:
 
     def finish_objects(self, folder: Path, job: dict) -> dict:
         target = self.copy(job['copy_id'])
-        info = read_json(self.ws.folder('patches', job['patch_id']) / 'patch.json')
-        driver = self._driver_output(folder, job)
+        info = self._native_plan(job)
+        driver = job['driver']
         problems, differences, after = [], [], {}
         if driver is None:
             problems.append('The UI driver produced no result (was the UAC prompt declined?)')
         else:
-            if driver.get('still_running'):
-                job.update(status='failed', backup=str(folder / 'backup'),
-                           error='WindowMaker is still open; close it, then call restore_backup with this task_id')
-                write_json(folder / 'task.json', job)
-                return job
             if driver.get('error'):
                 problems.append(driver['error'].strip().splitlines()[-1])
             outcomes = driver.get('objects', [])
@@ -2989,7 +3272,7 @@ class Engineering:
                 return {'status': 'confirmation_required', 'copy_id': job['copy_id'], 'task_id': task_id,
                         'expected_current_sha256': digest, 'files_affected': changed[:100], 'total': len(changed),
                         'note': 'Later changes detected. Review before repeating with expected_current_sha256.'}
-            # Configuration edits are not tasks; warn when restoring undoes them too.
+            # Older versions left configuration backups in the application itself.
             config_backups = sorted(p.name for p in target.glob('INTOUCH.INI.backup-*') if created(p) > mine_time)
             staging = self.ws.checked_path(folder / f'restore-{new_id()}')
             job['restore_id'] = staging.name.removeprefix('restore-')

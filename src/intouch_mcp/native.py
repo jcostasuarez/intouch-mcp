@@ -1,10 +1,14 @@
 """Launch only the configured vendor executable, optionally via normal Windows UAC."""
+from contextlib import contextmanager
+from datetime import datetime, timezone
+import hashlib
+import json
 import os
 from pathlib import Path
 import re
 import subprocess
 
-from .common import atomic_write_bytes, exclusive_file, is_link, new_id, read_json, write_json
+from .common import ID_PATTERN, atomic_write_bytes, exclusive_file, is_link, new_id, read_json, write_json
 
 
 # ---------------------------------------------------------------------------- InTouch release
@@ -168,10 +172,185 @@ def _profile_paths() -> tuple[Path, Path, Path]:
     return path, lock, journal
 
 
+def _incident_path() -> Path:
+    path = _profile_paths()[0].with_name('.windowmaker-mcp-incident.json')
+    if is_link(path):
+        raise ValueError('Unsafe native incident file')
+    return path
+
+
+def _digest(value) -> str:
+    return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+
+
+def read_incident() -> dict | None:
+    """Absence is the only clear state. Never replace damaged recovery evidence."""
+    path = _incident_path()
+    try:
+        size = path.stat().st_size
+    except FileNotFoundError:
+        return None
+    if size > 8192:
+        raise ValueError('Invalid native incident file size')
+    data = read_json(path)
+    checksum = data.pop('sha256', None) if isinstance(data, dict) else None
+    if (not isinstance(data, dict) or checksum != _digest(data)
+            or data.get('version') != 1 or not isinstance(data.get('incident_id'), str)
+            or not ID_PATTERN.fullmatch(data['incident_id'])):
+        raise ValueError('Damaged native incident file. Preserve it for manual review.')
+    return data
+
+
+def incident_summary(incident: dict) -> dict:
+    return {k: incident[k] for k in ('incident_id', 'observed_utc', 'program', 'reason',
+                                    'exit_hex', 'task_id', 'job_id', 'alarm_check_required')}
+
+
+def native_safety() -> dict:
+    """Read-only snapshot for capabilities. A launch rechecks under the profile lock."""
+    try:
+        incident = read_incident()
+        pending = _profile_paths()[2].exists()
+        return {'blocked': bool(incident or pending), 'profile_reserved': pending,
+                'incident': incident_summary(incident) if incident else None}
+    except (OSError, ValueError, KeyError, RecursionError):
+        return {'blocked': True, 'error': 'Cannot verify the Wonderware profile or native incident file.'}
+
+
+def require_native_ready() -> None:
+    incident = read_incident()
+    if incident:
+        raise ValueError(f"Native operations blocked by incident {incident['incident_id']}. "
+                         'Finish status and backup recovery, then follow the operator recovery procedure.')
+
+
+def record_failure(program: str, code: int | None, *, job: dict | None = None,
+                   reason: str = 'abnormal_exit') -> dict:
+    """Persist the interlock before rollback or releasing the profile to another workspace."""
+    _, lock, journal = _profile_paths()
+    with exclusive_file(lock, 'InTouch profile'):
+        saved = read_json(journal) if journal.exists() else {}
+        job = job or {}
+        info = job.get('app_directory') or {}
+        if info and (not info.get('lease') or info['lease'] != saved.get('lease')):
+            raise ValueError('Cannot attribute failure to the current profile lease')
+        old = read_incident()
+        if old and program != 'view.exe':
+            return incident_summary(old)
+        if program == 'view.exe' and saved and Path(saved['record']).name in ('task.json', 'job.json'):
+            raise ValueError('Finish the pending native task before reporting a separate viewer failure')
+        data = dict(version=1, incident_id=new_id(), observed_utc=datetime.now(timezone.utc).isoformat(),
+                    program=program, reason=reason,
+                    exit_hex=f'0x{code & 0xFFFFFFFF:08X}' if type(code) is int else None,
+                    task_id=job.get('task_id'), job_id=job.get('job_id'),
+                    alarm_check_required=program == 'view.exe', lease=saved.get('lease'),
+                    previous_sha256=_digest(saved['previous'] if saved else read_app_directory()),
+                    backup_sha256=job.get('backup_sha256'))
+        if old:
+            # Another viewer failure invalidates earlier proof without losing an outstanding undo.
+            data.update({k: old[k] for k in ('previous_sha256', 'backup_sha256', 'task_id', 'job_id', 'lease')})
+        write_json(_incident_path(), {**data, 'sha256': _digest(data)})
+        return incident_summary(data)
+
+
+def clear_incident(incident_id: str, check) -> dict:
+    """Called only by the local operator command, never by an MCP tool."""
+    _, lock, journal = _profile_paths()
+    with exclusive_file(lock, 'InTouch profile'):
+        incident = read_incident()
+        if not incident or incident['incident_id'] != incident_id:
+            raise ValueError('No matching native incident. Check the current incident ID.')
+        if journal.exists():
+            raise ValueError('Pending profile recovery. Poll the owning task first.')
+        if _digest(read_app_directory()) != incident['previous_sha256']:
+            raise ValueError('ApplicationDirectory differs from the value before the incident')
+        check(incident)
+        if (read_incident() != incident or journal.exists()
+                or _digest(read_app_directory()) != incident['previous_sha256']):
+            raise ValueError('Profile or incident changed during recovery checks')
+        _incident_path().unlink()
+        return {'status': 'cleared', 'incident_id': incident_id}
+
+
+_DATABASE_SECTIONS = {
+    'export_tags': ('[database dump]',),
+    'test_tags': ('[database load]',),
+    'load_tags': ('[database load]', '[database dump]'),
+}
+
+
+def _database_lines(lines: list[bytes], operation: str) -> dict[str, dict[str, int]]:
+    """Index just the paths the vendor utilities remember, preserving the original bytes."""
+    sections = _DATABASE_SECTIONS[operation]
+    found = {}
+    current = None
+    for index, raw in enumerate(lines):
+        line = raw.decode('latin1').strip().lower()
+        if line.startswith('['):
+            current = None
+            if line in sections:
+                if line in found:
+                    raise ValueError('Duplicate database section in Wonderware win.ini')
+                current = found[line] = {'header': index}
+        elif current is not None and '=' in line:
+            key = line.partition('=')[0].strip()
+            if key in ('applicationdirectory', 'csvfile'):
+                if key in current:
+                    raise ValueError('Duplicate database path in Wonderware win.ini')
+                current[key] = index
+    return found
+
+
+def _restore_database_paths(path: Path, info: dict, saved: dict) -> None:
+    """Undo a DBLoad/DBDump path only while it still refers to this task."""
+    operation = info.get('database_operation')
+    if not operation:
+        return
+    previous = saved.get('database_paths')
+    if previous is not None and _digest(previous) != info['database_sha256']:
+        raise ValueError('Damaged database recovery data in win.ini journal')
+    folder = Path(info['record']).parent
+    raw = path.read_bytes()
+    lines = raw.splitlines(keepends=True)
+    for section, indexes in _database_lines(lines, operation).items():
+        csv = [folder / 'changes.csv'] if section == '[database load]' else [folder / 'tags.csv']
+        if operation == 'load_tags' and section == '[database dump]':
+            csv.append(folder / 'baseline' / 'tags.csv')
+        changed = False
+        for key, expected in [('applicationdirectory', [info['pinned']]), ('csvfile', csv)]:
+            if key not in indexes:
+                continue
+            idx = indexes[key]
+            value = lines[idx].partition(b'=')[2].decode('cp1252', errors='replace').strip().strip('"')
+            if not value or not any(_same_app_path(value, str(item)) for item in expected):
+                continue
+            if previous is None:
+                raise ValueError('Missing database recovery data. Check Wonderware win.ini manually.')
+            line = bytes.fromhex(previous.get(section, {}).get(key, ''))
+            if line and not line.endswith((b'\r', b'\n')) and idx + 1 < len(lines):
+                line += b'\r\n'
+            lines[idx] = line
+            changed = True
+        if changed and section not in previous:
+            # Remove a newly created header only when no other settings use it.
+            index = indexes['header']
+            following = next((s for s in lines[index + 1:] if s.strip()), b'')
+            if not following or following.lstrip().startswith(b'['):
+                lines[index] = b''
+    updated = b''.join(lines)
+    if raw != updated:
+        if path.read_bytes() != raw:
+            raise ValueError('Wonderware win.ini changed during database path recovery')
+        atomic_write_bytes(path, updated)
+        if path.read_bytes() != updated:
+            raise ValueError('Could not verify database path recovery in Wonderware win.ini')
+
+
 def pin_application(target: Path, record: Path, job: dict) -> dict:
     """The profile lease survives server restarts and spans all workspaces."""
     path, lock, journal = _profile_paths()
     with exclusive_file(lock, 'InTouch profile'):
+        require_native_ready()
         if journal.exists():
             pending = read_json(journal)
             raise ValueError(f"Pending native operation. Recover the owning task first: {pending['record']}")
@@ -180,10 +359,19 @@ def pin_application(target: Path, record: Path, job: dict) -> dict:
             raise ValueError('Unsupported Wonderware win.ini encoding')
         info = {'previous': read_app_directory(), 'pinned': str(target), 'restored': False,
                 'lease': new_id(), 'record': str(record)}
+        private = {}
+        operation = job.get('operation')
+        if operation in _DATABASE_SECTIONS:
+            lines = raw.splitlines(keepends=True)
+            paths = {section: {key: lines[idx].hex() for key, idx in indexes.items() if key != 'header'}
+                     for section, indexes in _database_lines(lines, operation).items()}
+            # Keep prior CSV paths out of MCP tool responses and permanent task records.
+            private['database_paths'] = paths
+            info.update(database_operation=operation, database_sha256=_digest(paths))
         # A crash at any subsequent instruction is recoverable through the owning task.
         job.update(status='pinning', app_directory=info)
         write_json(record, job)
-        write_json(journal, info)
+        write_json(journal, {**info, **private})
         if not write_app_directory(str(target)):
             raise ValueError('Cannot redirect win.ini ApplicationDirectory to the working copy')
         require_pinned_application(target)
@@ -201,21 +389,39 @@ def _same_app_path(a: str, b: str) -> bool:
         return False
 
 
+@contextmanager
+def driver_profile(target: Path, record: Path):
+    """Keep a restarted server from releasing win.ini between driver launches."""
+    _, lock, journal = _profile_paths()
+    with exclusive_file(lock, 'InTouch profile'):
+        require_native_ready()
+        saved = read_json(journal)
+        job = read_json(record)
+        if (saved != job.get('app_directory') or job.get('status') != 'running'
+                or not saved.get('lease') or Path(saved['record']) != record or Path(saved['pinned']) != target):
+            raise ValueError('The native driver no longer owns the selected application')
+        require_pinned_application(target)
+        yield
+
+
 def restore_application(info: dict | None) -> dict | None:
     """Put the previous current application back, unless someone else changed it meanwhile."""
     if not info or info.get('restored'):
         return info
-    _, lock, journal = _profile_paths()
+    path, lock, journal = _profile_paths()
     with exclusive_file(lock, 'InTouch profile'):
+        saved = {}
         if journal.exists():
             saved = read_json(journal)
             if not info.get('lease') or any(saved.get(k) != info.get(k)
-                                             for k in ('lease', 'record', 'pinned', 'previous')):
+                                             for k in ('lease', 'record', 'pinned', 'previous',
+                                                       'database_operation', 'database_sha256')):
                 raise ValueError('Different native operation owns the win.ini journal')
         elif info.get('lease'):
             # Pinning did not start, or the journal was cleared before the task was updated.
             if read_app_directory() == info['pinned'] and info['previous'] != info['pinned']:
                 raise ValueError('Missing win.ini recovery journal. Check ApplicationDirectory manually.')
+            _restore_database_paths(path, info, saved)
             info['restored'] = True
             return info
         current = read_app_directory()
@@ -225,6 +431,7 @@ def restore_application(info: dict | None) -> dict | None:
         elif current != info['previous']:
             info['left_alone'] = current
         if info.get('lease'):
+            _restore_database_paths(path, info, saved)
             journal.unlink()
         info['restored'] = True
         return info
@@ -286,6 +493,7 @@ class ElevatedProcess:
 def launch_driver(job_path, cwd, allow_elevation=False):
     """Start the WindowMaker UI driver. It must run elevated like wm.exe, or Windows
     blocks its input to the editor; elevation always goes through normal UAC consent."""
+    require_native_ready()
     import sys
     if not allow_elevation:
         return subprocess.Popen([sys.executable, '-m', 'intouch_mcp.uidriver', str(job_path)], cwd=cwd,
@@ -298,7 +506,29 @@ def launch_driver(job_path, cwd, allow_elevation=False):
     return ElevatedProcess(result['hProcess'])
 
 
+class _ViewerProcess:
+    """Observe the same poll protocol used by disposable WindowViewer lab runs."""
+    def __init__(self, process):
+        self.process = process
+        self.pid = process.pid
+        self.returncode = None
+
+    def poll(self):
+        if self.returncode is None:
+            code = self.process.poll()
+            if code is not None and code != 0:
+                record_failure('view.exe', code)
+            self.returncode = code
+        return self.returncode
+
+
 def launch(executable, parameters, cwd, allow_elevation=False):
+    require_native_ready()
+    process = _launch(executable, parameters, cwd, allow_elevation)
+    return _ViewerProcess(process) if Path(executable).name.casefold() == 'view.exe' else process
+
+
+def _launch(executable, parameters, cwd, allow_elevation):
     try:
         return subprocess.Popen(f'"{executable}" {parameters}', cwd=cwd, shell=False,
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

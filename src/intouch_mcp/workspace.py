@@ -12,7 +12,8 @@ import xml.etree.ElementTree as ET
 from .common import (ID_PATTERN, check_command_path, exclusive_file, has_links, is_link, new_id, read_json,
                      read_window_index, remove_tree, verified_copytree, write_json)
 from .design import Screen, window_xml, preview_svg
-from .native import check_release, launch, legacy_path, pin_application, restore_application
+from .native import (check_release, launch, legacy_path, pin_application, record_failure,
+                     require_native_ready, restore_application)
 from .project_meta import (collect_project_inventory, decode_text_with_encoding,
                            detect_project_release)
 
@@ -64,7 +65,7 @@ def application_info(project: Path) -> dict:
     return info
 
 
-def running_intouch() -> list[dict]:
+def running_intouch(*, include_logger: bool = False) -> list[dict]:
     if os.name != 'nt':
         return []
     try:
@@ -77,9 +78,11 @@ def running_intouch() -> list[dict]:
         )
     except FileNotFoundError as exc:
         raise ValueError('Cannot check active InTouch processes') from exc
-    rows = csv.reader(result.stdout.decode('utf-8', errors='replace').splitlines())
-    return [{'name': row[0], 'pid': int(row[1])} for row in rows
-            if len(row) > 1 and row[0].lower() in INTOUCH_PROCESSES and row[1].isdigit()]
+    rows = list(csv.reader(result.stdout.decode('utf-8', errors='replace').splitlines()))
+    if not rows or any(len(row) < 2 or not row[1].isascii() or not row[1].isdigit() for row in rows):
+        raise ValueError('Cannot verify active InTouch processes from tasklist output')
+    names = INTOUCH_PROCESSES + (('wwalmlogger.exe', 'almlogwiz.exe') if include_logger else ())
+    return [{'name': row[0], 'pid': int(row[1])} for row in rows if row[0].lower() in names]
 
 
 def check_native_project(project: Path) -> None:
@@ -104,7 +107,7 @@ def check_native_project(project: Path) -> None:
 
 class Workspace:
     def __init__(self, root: Path, projects: list[Path], wm_exe: Path | None = None,
-                 *, offline_only: bool = False):
+                 *, offline_only: bool = True):
         self.root = root.resolve()
         self.projects = [p.resolve() for p in projects]
         if any(p.is_relative_to(self.root) or self.root.is_relative_to(p) for p in self.projects):
@@ -117,7 +120,8 @@ class Workspace:
 
     def require_native(self) -> None:
         if self.offline_only:
-            raise ValueError('Native operations disabled by --offline-only')
+            raise ValueError('Native operations disabled by --offline-only (default). '
+                             'Use --allow-native only on an isolated engineering system.')
 
     def checked_path(self, path: Path) -> Path:
         """Reject any redirection, even to a different artifact in the same workspace."""
@@ -255,6 +259,7 @@ class Workspace:
             if job['status'] != 'prepared':
                 raise ValueError('Job already attempted; prepare a fresh job to retry')
             self.require_native()
+            require_native_ready()
             active = running_intouch()
             if active:
                 return {'status': 'blocked', 'reason': 'Save and close WindowMaker, WindowViewer and Application Manager before native import.', 'processes': active, 'job_id': identity}
@@ -322,16 +327,31 @@ class Workspace:
                     if running_intouch():
                         return {**job, 'status': 'unknown_after_server_restart',
                                 'next_step': 'Close InTouch and poll again to restore win.ini.'}
+                    job['native_incident'] = record_failure('wm.exe', None, job=job, reason='lost_process_handle')
                     job['status'] = 'unknown_after_server_restart'
-                    if job.get('app_directory'):
-                        job['app_directory'] = restore_application(job['app_directory'])
                     write_json(folder / 'job.json', job)
-                elif process.poll() is not None:
-                    present = job['title'].casefold() in {w['title'].casefold() for w in read_window_index(folder / 'app')}
-                    job.update(status='imported' if process.returncode == 0 and present else 'import_failed',
-                               exit_code=process.returncode, window_in_saved_index=present,
-                               app_directory=restore_application(job.get('app_directory')))
+                elif (code := process.poll()) is not None:
+                    if running_intouch():
+                        return {**job, 'next_step': 'Close InTouch and poll again to restore win.ini.'}
+                    locked = (folder / 'app' / 'appedit.lok').exists()
+                    if type(code) is not int or code or locked:
+                        reason = 'abnormal_exit' if code else 'edit_lock_after_exit'
+                        job['native_incident'] = record_failure('wm.exe', code, job=job, reason=reason)
+                    present = (not job.get('native_incident') and job['title'].casefold() in
+                               {w['title'].casefold() for w in read_window_index(folder / 'app')})
+                    job.update(status='imported' if present else 'import_failed',
+                               exit_code=code, window_in_saved_index=present)
                     write_json(folder / 'job.json', job)
+            # Write the observed result before releasing the lease. A restart in between
+            # can finish profile recovery without inventing a second exit or incident.
+            pinned = job.get('app_directory')
+            if pinned and not pinned.get('restored') and job['status'] in (
+                    'imported', 'import_failed', 'unknown_after_server_restart'):
+                self.require_native()
+                if running_intouch():
+                    return {**job, 'status': 'running', 'next_step': 'Close InTouch and poll again to restore win.ini.'}
+                job['app_directory'] = restore_application(pinned)
+                write_json(folder / 'job.json', job)
             log = folder / 'import.log'
             if log.is_file():
                 job['log_tail'] = log.read_bytes()[-16000:].decode('cp1252', errors='replace')

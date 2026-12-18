@@ -97,7 +97,7 @@ def test_valid_native_output_and_signed_status(tmp_path):
     (tmp_path / 'appinfo.txt').write_text('<a href="Keys%20Panel.html">Keys Panel</a>' + APP_LINK)
     save_page(tmp_path, 'Keys Panel', '')
     assert native_report.verify_output(tmp_path, ['Keys Panel']) == {'Keys Panel': 'Keys Panel.html'}
-    native_report.check_exit(None, recovered=True)
+    native_report.check_exit(0)
     for status in (None, 3, -1073740771, 0xC0000005):
         with pytest.raises(ValueError):
             native_report.check_exit(status)

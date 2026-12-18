@@ -33,7 +33,7 @@ import traceback
 from pathlib import Path
 
 from intouch_mcp.common import script_lines, write_json
-from intouch_mcp.native import legacy_path
+from intouch_mcp.native import driver_profile, legacy_path, require_pinned_application
 
 EDITORS = {
     # kind: (menu command, selector field id or None, slot combo mapping or None)
@@ -45,7 +45,6 @@ EDITORS = {
 EDITOR, OK, CANCEL, SAVE, VALIDATE, PICK, COMBO = 1001, 51, 2, 2153, 2143, 2150, 57
 IDOK, IDCANCEL, IDNO = 1, 2, 7
 EXIT_COMMAND = 759
-MAX_ATTEMPTS = 3   # Retry transient WindowMaker failures.
 
 # Object editing (menu ids from wm.exe's WMAK menu; dialog ids from its dialog resources;
 # both checked against the running editor).
@@ -864,22 +863,14 @@ def run_report(job: dict, output: dict, log):
             process.wait(timeout=10)
 
 
-def clear_stale_lock(app: str, log):
-    """A wm.exe that crashes leaves appedit.lok (read-only) in the application folder, and the next
-    WindowMaker then exits at startup with code 0. Only called once the crashed process is gone."""
-    lock = Path(app) / 'appedit.lok'
-    if lock.exists():
-        try:
-            lock.chmod(0o666)
-            lock.unlink()
-            log(f'removed the lock file {lock.name} left by the crashed WindowMaker')
-        except OSError as exc:
-            log(f'could not remove {lock}: {exc}')
-
-
 def main(job_path: str) -> int:
     job_file = Path(job_path)
     job = json.loads(job_file.read_text(encoding='utf-8'))
+    with driver_profile(Path(job['app']), job_file.with_name('task.json')):
+        return _run_job(job_file, job)
+
+
+def _run_job(job_file: Path, job: dict) -> int:
     result_path = job_file.with_name('driver_result.json')
     log_path = job_file.with_name('driver.log')
 
@@ -887,30 +878,14 @@ def main(job_path: str) -> int:
         with log_path.open('a', encoding='utf-8') as handle:
             handle.write(f'{time.strftime("%H:%M:%S")} {message}\n')
 
-    restarts: list[str] = []
-    opened_when_crashed: list[str | None] = []
-    # Object jobs save only at the very end, so a crash before that leaves the files untouched and the
-    # whole job can run again. Script jobs save per script and are never restarted.
-    attempts = MAX_ATTEMPTS if job.get('windows') and not job.get('edits') else 1
-    for attempt in range(attempts):
-        output, saved, crashed = run_once(job, log)
-        if not crashed or saved or attempt + 1 == attempts:
-            break
-        restarts.append(crashed)
-        opened_when_crashed.append(output.get('crashed_opening'))
-        log(f'{crashed}; nothing was saved, starting WindowMaker again')
-        clear_stale_lock(job['app'], log)
-    output['restarts'] = restarts
-    # The same window killing wm.exe in every fresh session: report it plainly instead of a generic crash.
-    window = output.get('crashed_opening')
-    if crashed and window and len(restarts) + 1 == attempts and set(opened_when_crashed + [window]) == {window}:
-        output['unopenable_window'] = window
-        output['error'] = (output['error'] or '').rstrip() + (
-            f'\nThis window could not be opened on this PC: WindowMaker closed itself ({crashed.split("(")[-1].rstrip(")")}) '
-            f'each of the {attempts} times it opened {window!r}. Nothing was changed. The crash can be intermittent '
-            '(try again), but if it repeats, edit this window on another PC (the plant PC) or with a whole-window replacement.')
+    require_pinned_application(Path(job['app']))
+    output, saved, crashed = run_once(job, log)
+    # An apparently unsaved session can still have changed InTouch runtime state.
+    # Leave locks and the failed tree intact for recovery. Never retry a crash.
+    output['crashed'] = bool(crashed)
     try:
-        if saved and not output['still_running']:
+        if saved and not crashed and output.get('exit_code') == 0 and not output.get('still_running'):
+            require_pinned_application(Path(job['app']))
             run_report(job, output, log)
     finally:
         write_json(result_path, output)

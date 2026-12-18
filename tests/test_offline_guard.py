@@ -40,8 +40,9 @@ def test_mcp_example_json_is_valid():
     cfg = data['mcpServers']['intouch-mcp']
     assert cfg['type'] == 'stdio'
     assert cfg['command'].endswith('intouch-mcp.exe')
-    for flag in ('--offline-only', '--workspace', '--project', '--wm-exe'):
+    for flag in ('--offline-only', '--workspace', '--project'):
         assert flag in cfg['args']
+    assert '--allow-native' not in cfg['args']
 
 
 def test_no_windowmaker_guard_blocks_native_calls(no_windowmaker):
@@ -119,7 +120,7 @@ def test_native_engineering_tools_reject_wm_exe_none_cleanly(no_windowmaker, mak
     project = make_intouch_project('17.3', include_tagname_x=False)
     with tempfile.TemporaryDirectory(prefix='w_') as tmp:
         ws_root = Path(tmp) / 'ws'
-        ws = Workspace(ws_root, [project], None)
+        ws = Workspace(ws_root, [project], None, offline_only=False)
         mcp = server.create_server(ws)
         copy = _run(mcp.call_tool('create_working_copy', {'source_project': str(project)})).structured_content
         copy_id = copy['copy_id']
@@ -480,7 +481,7 @@ def test_windowmaker_create_and_replace_reject_wm_exe_none(no_windowmaker, make_
     with tempfile.TemporaryDirectory(prefix='w_') as tmp:
         tmp_root = Path(tmp)
         project = make_intouch_project('17.3', dest=tmp_root / 'src')
-        ws = Workspace(tmp_root / 'ws', [project], None)
+        ws = Workspace(tmp_root / 'ws', [project], None, offline_only=False)
         mcp = server.create_server(ws)
 
         def call(name: str, args: dict | None = None) -> dict:
@@ -1107,7 +1108,7 @@ def test_wave5_offline_graphic_create_replace_and_cp1252_titles_across_releases(
         assert wm_patch['commands']
         assert unverified_screen['screen_id'] in wm_patch['offline_create_reasons']
         assert any('requires WindowMaker' in w for w in wm_patch['warnings'])
-        with pytest.raises(ToolError, match='Configured WindowMaker executable not found'):
+        with pytest.raises(ToolError, match='disabled by --offline-only'):
             _run(mcp.call_tool('apply_window_changes', {'copy_id': copy_id, 'patch_id': wm_patch['patch_id']}))
 
         assert _snapshot_tree(project) == before_source
@@ -1605,7 +1606,7 @@ def test_wave6_offline_object_links_and_action_scripts_across_releases(
             ],
         })
         assert wm_fallback['execution_mode'] == 'windowmaker'
-        with pytest.raises(ToolError, match='Configured WindowMaker executable not found'):
+        with pytest.raises(ToolError, match='disabled by --offline-only'):
             _run(mcp.call_tool('apply_object_changes', {'copy_id': copy_id, 'patch_id': wm_fallback['patch_id']}))
 
         assert _snapshot_tree(project) == before_source
@@ -1725,7 +1726,7 @@ def test_wave6_offline_full_body_scripts_and_create_across_releases(
         })
         assert wm_patch['execution_mode'] == 'windowmaker'
         assert wm_patch.get('offline_fallback_reason')
-        with pytest.raises(ToolError, match='Configured WindowMaker executable not found'):
+        with pytest.raises(ToolError, match='disabled by --offline-only'):
             _run(mcp.call_tool('apply_script_changes', {'copy_id': copy_id, 'patch_id': wm_patch['patch_id']}))
 
         assert _snapshot_tree(project) == before_source

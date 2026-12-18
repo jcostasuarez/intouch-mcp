@@ -202,6 +202,27 @@ def intouch_10_5(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def isolate_profile(monkeypatch):
+    """Never fall back to a real Windows profile if a test omits its temporary win.ini."""
+    monkeypatch.delenv('LOCALAPPDATA', raising=False)
+
+
+@pytest.fixture
+def driver_profile(tmp_path, monkeypatch):
+    """Exercise the actual driver lease against a disposable application and profile."""
+    monkeypatch.setenv('LOCALAPPDATA', str(tmp_path / 'profile'))
+    ini = native.wonderware_ini()
+    ini.parent.mkdir(parents=True)
+    ini.write_bytes(b'[InTouch]\r\n')
+    record = tmp_path / 'task.json'
+    task = {}
+    pinned = native.pin_application(tmp_path, record, task)
+    native.write_json(record, {**task, 'status': 'running'})
+    yield
+    native.restore_application(pinned)
+
+
+@pytest.fixture(autouse=True)
 def no_real_tasklist(monkeypatch, request):
     """Avoid spawning real Windows tasklist.exe during tests unless testing running_intouch() itself."""
     monkeypatch.setattr(server_module, 'running_intouch', lambda: workspace_module.running_intouch())

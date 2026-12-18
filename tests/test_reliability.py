@@ -317,7 +317,7 @@ def test_redirect_recovery_shortly_after_write(short_engineering, monkeypatch, l
 
 def test_shared_profile_serializes_two_workspaces(short_engineering, monkeypatch):
     eng, cid = short_engineering
-    other = Engineering(Workspace(eng.ws.root.parent / 'other', eng.ws.projects, eng.ws.wm_exe))
+    other = Engineering(Workspace(eng.ws.root.parent / 'other', eng.ws.projects, eng.ws.wm_exe, offline_only=False))
     other_id = other.copy_project(str(eng.ws.projects[0]))['copy_id']
     before = native.read_app_directory()
     monkeypatch.setattr(mod, 'launch', fake_launch(1))

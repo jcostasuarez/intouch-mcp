@@ -5,7 +5,7 @@ import random
 
 import pytest
 
-from intouch_mcp import common, winfiles, winobjects
+from intouch_mcp import binscripts, common, winfiles, winobjects
 from intouch_mcp.design import Screen
 from intouch_mcp.engineering import Engineering
 from intouch_mcp.workspace import Workspace
@@ -78,6 +78,8 @@ def test_offline_roundtrip(seed, tmp_path: Path, make_intouch_project, no_window
         file = winfiles.window_file_path(p, row['number'])
         doc = winobjects.checked_window(file, row['title'])
         assert doc.to_bytes() == file.read_bytes()
+        if row['title'] == title:
+            assert binscripts.window_header(file)['window_type'] == screen.window_type
     assert common.tree_digest(p) == saved
     with pytest.raises(ValueError, match='Navigation'):
         eng.prepare_window_patch(cid, [dict(action='delete', window='Detail')])

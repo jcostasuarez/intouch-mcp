@@ -440,7 +440,7 @@ def test_wizard_deletion_end_to_end(reported, monkeypatch):
     assert result['status'] == 'verified', result.get('problems')
 
 
-# ---------------------------------------------------------------- driver restarts after a WindowMaker crash
+# ---------------------------------------------------------------- driver stops after a WindowMaker crash
 
 from intouch_mcp import uidriver  # noqa: E402
 
@@ -490,47 +490,22 @@ def fake_driver_class(crash_sessions, opening_crash=True):
     return FakeDriver, sessions
 
 
-@pytest.mark.parametrize('crashes, status, sessions_used', [(1, 'applied', 2), (2, 'applied', 3), (3, None, 3), (0, 'applied', 1)])
-def test_driver_restarts_after_a_crash_before_saving(tmp_path, monkeypatch, crashes, status, sessions_used):
-    driver_class, sessions = fake_driver_class(crashes)
+@pytest.mark.parametrize('crashes, opening', [(1, False), (1, True), (0, False)])
+def test_driver_never_restarts_or_removes_a_crash_lock(tmp_path, monkeypatch, crashes, opening, driver_profile):
+    driver_class, sessions = fake_driver_class(crashes, opening_crash=opening)
     monkeypatch.setattr(uidriver, 'Driver', driver_class)
     job = tmp_path / 'driver_job.json'
     job.write_text(json.dumps({'app': str(tmp_path), 'wm_exe': 'wm.exe',
                                'windows': [{'window': 'W', 'ops': [{'id': 0, 'op': 'delete'}]}]}), encoding='utf-8')
     uidriver.main(str(job))
     result = json.loads((tmp_path / 'driver_result.json').read_text(encoding='utf-8'))
-    assert len(sessions) == sessions_used and len(result['restarts']) == min(crashes, uidriver.MAX_ATTEMPTS - 1)
-    assert [o['status'] for o in result['objects']] == ([status] if status else [])
+    assert len(sessions) == 1
+    assert result['crashed'] is bool(crashes)
     assert result['still_running'] is False
-
-
-def test_restart_removes_the_lock_the_crashed_windowmaker_left(tmp_path, monkeypatch):
-    driver_class, sessions = fake_driver_class(1)
-    monkeypatch.setattr(uidriver, 'Driver', driver_class)
-    job = tmp_path / 'driver_job.json'
-    job.write_text(json.dumps({'app': str(tmp_path), 'wm_exe': 'wm.exe',
-                               'windows': [{'window': 'W', 'ops': [{'id': 0, 'op': 'delete'}]}]}), encoding='utf-8')
-    uidriver.main(str(job))
-    # WindowMaker started on a locked folder exits at once (code 0): the retry must start on a clean folder.
-    assert [s.lock_at_start for s in sessions] == [False, False]  # session 2 starts on a clean folder
-    assert not (tmp_path / 'appedit.lok').exists()
-    assert 'removed the lock file' in (tmp_path / 'driver.log').read_text(encoding='utf-8')
-
-
-@pytest.mark.parametrize('opening, explicit', [(True, True), (False, False)])
-def test_same_window_killing_wm_every_time_is_reported_as_unopenable(tmp_path, monkeypatch, opening, explicit):
-    driver_class, _ = fake_driver_class(uidriver.MAX_ATTEMPTS, opening_crash=opening)
-    monkeypatch.setattr(uidriver, 'Driver', driver_class)
-    job = tmp_path / 'driver_job.json'
-    job.write_text(json.dumps({'app': str(tmp_path), 'wm_exe': 'wm.exe',
-                               'windows': [{'window': 'Café History', 'ops': [{'id': 0, 'op': 'delete'}]}]}), encoding='utf-8')
-    uidriver.main(str(job))
-    result = json.loads((tmp_path / 'driver_result.json').read_text(encoding='utf-8'))
-    assert ('unopenable_window' in result) is explicit
-    if explicit:
-        assert result['unopenable_window'] == 'Café History'
-        last = result['error'].strip().splitlines()[-1]
-        assert last.startswith('This window could not be opened on this PC') and '0xc0000005' in last
+    assert [o['status'] for o in result['objects']] == ([] if crashes else ['applied'])
+    assert (tmp_path / 'appedit.lok').exists() is bool(crashes)
+    if opening:
+        assert result['crashed_opening'] == 'W'
 
 
 # ---------------------------------------------------------------- moving a window to reach an object

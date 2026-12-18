@@ -24,7 +24,7 @@ def workspace(tmp_path_factory, monkeypatch):
     (root / 'localappdata' / 'Wonderware').mkdir(parents=True)
     (root / 'localappdata' / 'Wonderware' / 'win.ini').write_bytes(
         f'[InTouch]\r\nApplicationDirectory={project}\r\nApplicationDirectory.IView=\r\n[Other]\r\nX=1\r\n'.encode())
-    return Workspace(root / 'a', [project], wm)
+    return Workspace(root / 'a', [project], wm, offline_only=False)
 
 
 def test_workspace_fixture_never_uses_repo_work_dir(workspace):

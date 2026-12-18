@@ -83,10 +83,7 @@ def png_size(path: Path) -> tuple[int, int]:
         raise ValueError(f'Invalid PNG {path.name}: {exc}') from exc
 
 
-def check_exit(code: int | None, *, recovered: bool = False) -> None:
-    # After a server restart only the output files can be verified.
-    if code is None and recovered:
-        return
+def check_exit(code: int | None) -> None:
     if type(code) is not int:
         raise ValueError('Missing WindowMaker report exit code')
     if code:

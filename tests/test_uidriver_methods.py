@@ -100,7 +100,7 @@ def test_run_report_terminates_process_on_timeout(monkeypatch):
     assert any('timed out' in line for line in logs)
 
 
-def test_main_appends_log_and_writes_result_atomically_once(tmp_path, monkeypatch):
+def test_main_appends_log_and_writes_result_atomically_once(tmp_path, monkeypatch, driver_profile):
     job_file = tmp_path / 'driver_job.json'
     job_file.write_text(json.dumps({'app': str(tmp_path), 'wm_exe': 'wm.exe', 'windows': [{}]}), encoding='utf-8')
     writes = []

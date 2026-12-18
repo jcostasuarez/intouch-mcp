@@ -15,7 +15,7 @@ A local **Model Context Protocol (MCP)** server for inspecting and editing **Won
 - **Offline QuickScript compilation.** Compile supported expressions, action scripts and script bodies using the local `tagname.x` dictionary. Tag substitutions check text against saved numeric references.
 - **Reviewable changes.** Work on a separate copy, inspect a proposed patch, verify saved files, compare changes with the source and restore a task backup if needed.
 
-> **Start with `--offline-only`.** This blocks native InTouch operations. Your MCP client still receives tool results, which can include file paths, scripts and tag names. Check how your client handles that data before connecting a confidential project.
+> **Keep `--offline-only` in the client configuration.** Version 0.2.0 and later default to offline mode; earlier executables such as v0.1.0 require the explicit flag. Your MCP client still receives tool results, which can include file paths, scripts and tag names. Check how your client handles that data before connecting a confidential project.
 
 ---
 
@@ -158,7 +158,10 @@ Check the task status and run `compare_working_copy` with the same `copy_id`. Th
 |---|---|
 | `--workspace PATH` | Required. Stores screen revisions, working copies, reports, patches, tasks and backups. |
 | `--project PATH` | Allows a source project. Repeat for multiple applications. Source folders are read-only to the server. |
-| `--offline-only` | Blocks WindowMaker, DBLoad, DBDump, desktop automation, elevation and redirection of `win.ini`. The example enables this flag. |
+| `--offline-only` | Default in v0.2.0+. Blocks WindowMaker, DBLoad, DBDump, desktop automation, elevation and redirection of `win.ini`. Offline edits still write to working copies. |
+| `--allow-native` | Explicitly enable native tools on an isolated engineering system. Mutually exclusive with `--offline-only`. Check `--help` for support in your build. |
+| `--report-viewer-failure CODE_OR_FROZEN` | Local operator command. Record an external WindowViewer exit code or `frozen` to block native launches for this profile. Requires `--allow-native`. |
+| `--recover-native INCIDENT_ID` | Local operator command. Requires `--allow-native`, `--confirm-lab-checks` and, for viewer incidents, `--alarm-proof PATH`. Follow the [recovery procedure](docs/engineering.md#native-incident-recovery) first. |
 | `--wm-exe PATH` | Optional path to `wm.exe`. Defaults to `C:\Program Files (x86)\Wonderware\InTouch\wm.exe`. |
 | `--version` | Print the installed version and exit. |
 | `-h`, `--help` | Show usage and exit. |
@@ -176,6 +179,8 @@ Check the task status and run `compare_working_copy` with the same `copy_id`. Th
 | 2017 | 17.x, including 17.3 | 2160 | Yes | Yes | No |
 
 Native operations require Windows and the corresponding InTouch installation. Tag updates require `dbload.exe` and verification through `dbdump.exe`. Some unsupported screen or script edits require WindowMaker. Native operations are blocked for projects linked to Galaxy or managed by the IDE.
+
+Starting with v0.2.0, the server blocks new native launches after an abnormal or unobserved exit. Check `get_capabilities.native_safety` in native mode. Poll the owning task and preserve its backup. Restarting the server or switching workspaces leaves the incident in place. Use a build that lists `--recover-native` in `--help`.
 
 See the [engineering guide](docs/engineering.md) for the supported edits, native prerequisites and recovery procedures.
 
@@ -239,7 +244,7 @@ The MCP resource `intouch://design-schema` describes the screen JSON accepted by
 | `prepare_script_changes` | Review edits to script bodies, metadata or references. |
 | `apply_script_changes` | Apply the script patch with backup and verification. |
 | `read_configuration` | List supported `INTOUCH.INI` values and allowed ranges. |
-| `update_configuration` | Back up and update selected settings in the copy. |
+| `update_configuration` | Stage selected settings in a separate application, verify the result and retain a full task backup. |
 
 ### Legacy import
 
@@ -250,11 +255,12 @@ The MCP resource `intouch://design-schema` describes the screen JSON accepted by
 ## Verification and Safety
 
 - Keep original applications and independent backups outside the workspace. Run the server under an account with read-only access to the originals.
+- Allow space for a complete application per edit, including configuration changes. Check the task status and keep its ID. If recovery cannot verify the active files, preserve the entire workspace.
 - Review each plan before applying it. If files have changed since preparation, generate a new plan. Review cross-reference warnings before renaming or deleting a window.
 - `verified` means that automated checks passed. Validate visual appearance and runtime behavior in an isolated InTouch environment before deployment. SVG previews are approximate.
 - This server has no tools for live PLC writes or deployment. Keep real applications, tag exports, reports and site configuration out of Git.
 
-Read the [engineering guide](docs/engineering.md) before using native tools or restoring a backup.
+Read the [engineering guide](docs/engineering.md) before using native tools or restoring a backup. The [WindowViewer 2017 lab report](docs/windowviewer-recovery.md) covers alarm recovery and how to isolate a suspected MCP fault.
 
 ## Architecture and Building
 
@@ -267,7 +273,7 @@ The [`intouch_mcp` Python package](src/intouch_mcp) provides the `intouch-mcp` c
 | `tlv`, `winfiles`, `winbuilder`, `winobjects` | Binary records, window files, graphics and object edits |
 | `binscripts`, `scriptfiles`, `qscript`, `bytecode` | Script reading, editing, compilation and tag references |
 | `tagdb`, `project_meta`, `xrefs`, `common` | Tag dictionary, version detection, cross-references and shared utilities |
-| `report_audit`, `native_report`, `native`, `uidriver` | Report checks and optional native integration |
+| `report_audit`, `native_report`, `native`, `recovery`, `uidriver` | Report checks, native integration and incident recovery |
 
 ### Tests
 

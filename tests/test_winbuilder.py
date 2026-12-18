@@ -381,7 +381,7 @@ def test_build_win_bytes_full_roundtrip_all_parsers(tmp_path: Path, format_versi
     # Verify exact window_type (0x1E), frame_style (0x16), title_bar (0x15), close_button (0x1A), WS_* (0x3A)
     win_type_rec = tlv.find_record(recs, wb.RID_WINDOW_TYPE)
     assert win_type_rec is not None
-    assert tlv.decode_i32(win_type_rec.payload) == wb.WINDOW_TYPE_MAP[window_type]
+    assert tlv.decode_i32(win_type_rec.payload) == {'Overlay': 40, 'Replace': 41, 'Popup': 42}[window_type]
 
     style_rec = tlv.find_record(recs, wb.RID_WIN32_STYLE)
     assert style_rec is not None
@@ -392,6 +392,7 @@ def test_build_win_bytes_full_roundtrip_all_parsers(tmp_path: Path, format_versi
     win_file = tmp_path / f'win_{format_version}_{window_type}.win'
     win_file.write_bytes(data)
     meta = binscripts.read_win_metadata(win_file)
+    assert meta['window_type'] == window_type
     assert meta['title'] == 'Café Menu'
     assert meta['comment'] == 'Pressure – overview'
     assert meta['bg_color'] == '#1E2A38'

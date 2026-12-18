@@ -40,6 +40,7 @@ from collections.abc import Mapping, Sequence
 import hashlib
 from pathlib import Path
 import struct
+import sys
 from typing import Any, Literal
 
 from .common import atomic_write_bytes, crlf, parse_colorref
@@ -185,12 +186,8 @@ OBJ_TYPE_RECTANGLE = 9
 OBJ_TYPE_TEXT = 13
 OBJ_TYPE_BUTTON = 17
 
-# Verified InTouch window header enum mappings
-WINDOW_TYPE_MAP: dict[str, int] = {
-    'Replace': 40,
-    'Overlay': 41,
-    'Popup': 42,
-}
+# Creation and header edits must use the same saved window type.
+WINDOW_TYPE_MAP = winfiles.WINDOW_TYPE_TO_CODE
 
 FRAME_STYLE_MAP: dict[str, int] = {
     'None': 21,
@@ -470,11 +467,48 @@ def _compute_win32_style(screen: design.Screen) -> int:
     return style
 
 
-def _encode_logfont(font: str, font_size: int, bold: bool) -> bytes:
+def _text_metrics(obj: design.Graphic, format_version: int) -> tuple[int, int, int] | None:
+    """WindowMaker 17.3 derives point size from the saved text rectangle's pixel height."""
+    if format_version != FORMAT_VERSION_2017 or sys.platform != 'win32':
+        return None
+    import win32gui as gdi
+
+    font = gdi.LOGFONT()
+    font.lfFaceName = obj.font
+    font.lfHeight = -round(obj.font_size * 96 / 72)
+    font.lfWeight = 700 if obj.bold else 400
+    font.lfCharSet = 1  # DEFAULT_CHARSET
+    dc = gdi.CreateCompatibleDC(0)
+    try:
+        handle = gdi.CreateFontIndirect(font)
+        try:
+            previous = gdi.SelectObject(dc, handle)
+            try:
+                metrics = gdi.GetTextMetrics(dc)
+                lines = obj.text.replace('\r\n', '\n').split('\n')
+                width = max(gdi.GetTextExtentPoint32(dc, line)[0] if line else 0 for line in lines)
+                return width, metrics['Height'] * len(lines), metrics['AveCharWidth']
+            finally:
+                gdi.SelectObject(dc, previous)
+        finally:
+            gdi.DeleteObject(handle)
+    finally:
+        gdi.DeleteDC(dc)
+
+
+def _text_bounds(obj: design.Graphic, metrics: tuple[int, int, int]) -> tuple[int, int, int, int]:
+    width, height, _ = metrics
+    width = width or obj.width
+    offset = {'Left': 0, 'Center': (obj.width - width) // 2, 'Right': obj.width - width}
+    left = max(0, obj.x + offset[obj.align])
+    return left, obj.y, left + width, obj.y + height
+
+
+def _encode_logfont(font: str, font_size: int, bold: bool, *, average_width: int | None = None) -> bytes:
     """Encode a 60-byte Win32 ``LOGFONTA`` matching real InTouch 2012 & 2017 ``.win`` records."""
     # Real InTouch .win files store positive pixel height (at 96 DPI: round(pt * 96 / 72)).
     lf_height = max(1, round(font_size * 96 / 72))
-    lf_width = max(1, round(lf_height * 0.45))
+    lf_width = average_width or max(1, round(lf_height * 0.45))
     lf_weight = 700 if bold else 400
     face_bytes = font.encode('cp1252')[:31].ljust(32, b'\x00')
     return struct.pack(
@@ -487,8 +521,8 @@ def _encode_logfont(font: str, font_size: int, bold: bool) -> bytes:
         0,          # lfItalic
         0,          # lfUnderline
         0,          # lfStrikeOut
-        0,          # lfCharSet (ANSI_CHARSET)
-        3,          # lfOutPrecision (OUT_STROKE_PRECIS)
+        1 if average_width else 0,  # lfCharSet
+        1 if average_width else 3,  # lfOutPrecision
         2,          # lfClipPrecision (CLIP_STROKE_PRECIS)
         1,          # lfQuality (DRAFT_QUALITY)
         34,         # lfPitchAndFamily (VARIABLE_PITCH | FF_SWISS)
@@ -830,6 +864,7 @@ def _encode_object_records(
     obj: design.Graphic,
     used_ids: set[int],
     *,
+    format_version: int,
     tag_by_name: dict[str, dict[str, Any]] | None = None,
     tags_ci: dict[str, dict[str, Any]] | None = None,
     win_nums_ci: dict[str, int] | None = None,
@@ -904,6 +939,12 @@ def _encode_object_records(
         else:
             anchor_x = left
         anchor_y = top + obj.height // 2
+        metrics = _text_metrics(obj, format_version)
+        if metrics:
+            left, top, right, bottom = _text_bounds(obj, metrics)
+            bbox_payload = struct.pack('<4i', left, top, right, bottom)
+            anchor_y = top
+        second_anchor = (right, bottom) if metrics else (left, top)
         uid = _allocate_object_id(screen.title, index, obj.id, used_ids)
         recs = [
             _rec_empty(RID_OBJ_START),
@@ -913,9 +954,10 @@ def _encode_object_records(
             tlv.build_record(RID_BRUSH, struct.pack('<III', 0, DEFAULT_TEXT_BRUSH_COLORREF, 4)),
             tlv.build_record(RID_BBOX, bbox_payload),
             tlv.build_record(RID_ANCHOR, struct.pack('<2i', anchor_x, anchor_y)),
-            tlv.build_record(RID_ANCHOR_B, struct.pack('<2i', left, top)),
+            tlv.build_record(RID_ANCHOR_B, struct.pack('<2i', *second_anchor)),
             _rec_u32(RID_TEXT_EXTRA, 0),
-            tlv.build_record(RID_FONT, _encode_logfont(obj.font, obj.font_size, obj.bold)),
+            tlv.build_record(RID_FONT, _encode_logfont(obj.font, obj.font_size, obj.bold,
+                                                      average_width=metrics[2] if metrics else None)),
             _rec_u32(RID_TEXT_ALIGN, align_code),
             _rec_cp1252(RID_CAPTION, obj.text),
             _rec_u32(RID_TEXT_ID, uid),
@@ -1040,6 +1082,7 @@ def build_win_bytes(
                 idx,
                 obj,
                 used_ids,
+                format_version=format_version,
                 tag_by_name=tag_by_name,
                 tags_ci=tags_ci,
                 win_nums_ci=win_nums_ci,
@@ -1161,7 +1204,11 @@ def screen_mismatches(screen: design.Screen, doc, *, tag_by_name: dict | None, w
     for spec, actual in zip(screen.objects, objects):
         points = spec.points if spec.kind in ('line', 'polygon', 'polyline') else None
         xs, ys = zip(*(points or [(spec.x, spec.y), (spec.x + spec.width, spec.y + spec.height)]))
-        if actual.object_type_id != kinds[spec.kind] or actual.bbox != (min(xs), min(ys), max(xs), max(ys)):
+        bounds = (min(xs), min(ys), max(xs), max(ys))
+        metrics = _text_metrics(spec, meta['format_version']) if spec.kind == 'text' else None
+        if metrics:
+            bounds = _text_bounds(spec, metrics)
+        if actual.object_type_id != kinds[spec.kind] or actual.bbox != bounds:
             errors.append(f'{screen.title}: unexpected kind or geometry of {spec.id}')
         label = f'{screen.title}/{spec.id}'
         if spec.kind in ('polygon', 'polyline') and actual.points != list(points):
@@ -1175,6 +1222,7 @@ def screen_mismatches(screen: design.Screen, doc, *, tag_by_name: dict | None, w
             font = actual.font or {}
             if (actual.caption != spec.text or pen.get('color_hex') != spec.text_color.upper()
                     or font.get('face_name') != spec.font or font.get('weight') != (700 if spec.bold else 400)
+                    or (metrics and font.get('width') != metrics[2])
                     or font.get('height') != max(1, round(spec.font_size * 96 / 72))):
                 errors.append(f'{label}: unexpected caption or text style')
             if spec.kind == 'text':

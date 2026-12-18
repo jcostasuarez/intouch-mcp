@@ -55,7 +55,7 @@ def engineering(workspace, monkeypatch):  # noqa: F811
         (short_root / 'la' / 'Wonderware').mkdir(parents=True)
         (short_root / 'la' / 'Wonderware' / 'win.ini').write_bytes(
             f'[InTouch]\r\nApplicationDirectory={project}\r\nApplicationDirectory.IView=\r\n[Other]\r\nX=1\r\n'.encode())
-        ws = Workspace(short_root / 'a', [project], wm)
+        ws = Workspace(short_root / 'a', [project], wm, offline_only=False)
     try:
         eng = Engineering(ws)
         # This fixture exercises the native fallback with a complete binary source.
@@ -133,7 +133,10 @@ def fake_windowmaker(rewrite_index=None, report=True, exit_code=0):
                     module.winfiles.window_file_path(Path(cwd), entry['number']).unlink(missing_ok=True)
             for entry in module.read_window_index(Path(cwd)):
                 file = Path(cwd) / module.winfiles.window_file_name(entry['number'])
-                file.write_bytes(module.winbuilder.build_win_bytes(Screen(title=entry['title'])))
+                if not file.exists():
+                    file.write_bytes(module.winbuilder.build_win_bytes(
+                        Screen(title=entry['title'], on_show='A = 1;'),
+                        tag_by_name={'a': {'name': 'A', 'id': 1, 'type': 'MemoryInt'}}))
             (Path(cwd) / 'marker.win').write_text('modified')
         target = re.search(r'\.OUTPUTTARGETNAME=(.+)', commands)
         if target and report:
@@ -152,7 +155,8 @@ def test_window_changes_verified(engineering, monkeypatch):
     assert patch['expected'] == ['New'] and patch['commands'][:2] == ['.WINDOWDELETE', '.WINDOWNAME=Existing']
     monkeypatch.setattr(module, 'launch', fake_windowmaker('  2 New\n'))
     task = eng.start(copy_id, 'window_changes', patch_id=patch['patch_id'])
-    assert eng.status(task['task_id'])['status'] == 'verified'
+    result = eng.status(task['task_id'])
+    assert result['status'] == 'verified', result.get('verification_error')
     with pytest.raises(ValueError, match='already applied'):
         eng.start(copy_id, 'window_changes', patch_id=patch['patch_id'])
 
@@ -281,7 +285,7 @@ def fake_driver(saved=True, store=None, extra_change=False):
             write_records(app / '00000062.dch', rec(0xF3), rec(0x116, 'Other'), rec(0xF6, 'changed;'))
         Path(job_path).with_name('driver_result.json').write_text(
             json.dumps({'edits': edits, 'error': None, 'exit_code': 0, 'still_running': False}), encoding='utf-8')
-        return Finished(1)
+        return Finished(0)
     return launch_driver
 
 
@@ -439,17 +443,19 @@ def test_declined_launch_keeps_patch_usable_and_drops_backup(engineering, monkey
     assert result['status'] == 'verified' and 'object_count' in result['next_step']
 
 
-def test_finished_driver_task_recovered_after_restart(scripted, monkeypatch):
+def test_finished_driver_output_cannot_prove_exit_after_restart(scripted, monkeypatch):
     eng, copy_id = scripted
     patch = eng.prepare_script_patch(copy_id, edit())
     monkeypatch.setattr(module, 'launch_driver', fake_driver())
     task = eng.start(copy_id, 'script_changes', patch_id=patch['patch_id'])
     restarted = Engineering(eng.ws)  # a new server process has no process handles
     result = restarted.status(task['task_id'])
-    assert result['status'] == 'verified' and result['recovered_after_restart']
+    assert result['status'] == 'unknown_after_server_restart'
+    assert result['native_incident']['reason'] == 'lost_process_handle'
+    assert 'restore_backup' in result['next_step']
 
 
-def test_running_driver_or_dbload_is_unknown_after_restart(scripted, monkeypatch):
+def test_running_driver_is_unknown_after_restart(scripted, monkeypatch):
     eng, copy_id = scripted
     patch = eng.prepare_script_patch(copy_id, edit())
     monkeypatch.setattr(module, 'launch_driver', lambda *a, **k: Finished(None))  # still running, no result yet
@@ -459,20 +465,30 @@ def test_running_driver_or_dbload_is_unknown_after_restart(scripted, monkeypatch
     with pytest.raises(ValueError, match='Unverified task'):
         eng.settings(copy_id, {'GridInterval': 5})
     assert eng.restore_backup(task['task_id'])['status'] == 'restored'
+    with pytest.raises(ValueError, match='incident'):
+        eng.start(copy_id, 'export_tags')
+
+
+def test_running_dbload_is_unknown_after_restart(engineering, monkeypatch):
+    eng, copy_id = engineering
     tag_patch = _patch(eng, copy_id, monkeypatch)
     loading = eng.start(copy_id, 'load_tags', patch_id=tag_patch)
     result = Engineering(eng.ws).status(loading['task_id'])
     assert result['status'] == 'unknown_after_server_restart' and 'restore_backup' in result['next_step']
 
 
-def test_window_report_recovered_when_windowmaker_closed(engineering, monkeypatch):
+def test_window_report_requires_observed_exit_after_restart(engineering, monkeypatch):
     eng, copy_id = engineering
     monkeypatch.setattr(module, 'launch', fake_windowmaker())
     task = eng.start(copy_id, 'window_report')
     monkeypatch.setattr(module, 'running_intouch', lambda: [{'name': 'wm.exe', 'pid': 9}])
     assert Engineering(eng.ws).status(task['task_id'])['status'] == 'unknown_after_server_restart'
     monkeypatch.setattr(module, 'running_intouch', lambda: [])
-    assert Engineering(eng.ws).status(task['task_id'])['status'] == 'exported'
+    result = Engineering(eng.ws).status(task['task_id'])
+    assert result['status'] == 'unknown_after_server_restart'
+    assert result['app_directory']['restored'] and result['native_incident']['program'] == 'wm.exe'
+    with pytest.raises(ValueError):
+        eng.window_report(task['task_id'])
 
 
 # ---------------------------------------------------------------- restore, compare, list and discard
@@ -530,7 +546,7 @@ def test_compare_working_copy_reports_windows_config_and_history(engineering, mo
     assert result['windows'] == [{'window': 'New', 'change': 'added'}]
     assert result['configuration'] == {'ViewNoClose': {'before': None, 'after': '1'}}
     assert result['other_files'] == ['marker.win (added)']
-    assert [h['operation'] for h in result['history']] == ['window_changes']
+    assert [h['operation'] for h in result['history']] == ['window_changes', 'configuration_changes']
     assert (eng.ws.projects[0] / 'ww_wdws.ndx').read_text() == '  1 Existing\n'
 
 
@@ -888,7 +904,7 @@ def test_finish_scripts_tolerates_renumbered_script_file(scripted, monkeypatch):
         Path(job_path).with_name('driver_result.json').write_text(
             json.dumps({'edits': [{'id': 0, 'status': 'saved', 'popups': []}],
                         'error': None, 'exit_code': 0, 'still_running': False}), encoding='utf-8')
-        return Finished(1)
+        return Finished(0)
 
     monkeypatch.setattr(module, 'launch_driver', renumbering_driver)
     task = eng.start(copy_id, 'script_changes', patch_id=patch['patch_id'])
@@ -1579,7 +1595,7 @@ def test_offline_long_path_and_running_intouch_decoupling(
     project = make_intouch_project('17.3', dest=tmp_path / 'src')
     fake_wm = tmp_path / 'wm.exe'
     fake_wm.write_bytes(b'test-only')
-    ws = Workspace(deep_ws_root, [project], fake_wm)
+    ws = Workspace(deep_ws_root, [project], fake_wm, offline_only=False)
     eng = Engineering(ws)
 
     # Simulate WindowMaker open on another project!
@@ -1599,9 +1615,10 @@ def test_offline_long_path_and_running_intouch_decoupling(
     assert win_task['status'] == 'verified'
     cfg = eng.settings(copy_id, {'ViewNoClose': 1})
     assert cfg['changes']['ViewNoClose']['after'] == '1'
-    preview = eng.restore_backup(win_task['task_id'])
-    assert preview['status'] == 'confirmation_required'
-    restored = eng.restore_backup(win_task['task_id'], preview['expected_current_sha256'])
+    with pytest.raises(ValueError, match='restore them first'):
+        eng.restore_backup(win_task['task_id'])
+    assert eng.restore_backup(cfg['task_id'])['status'] == 'restored'
+    restored = eng.restore_backup(win_task['task_id'])
     assert restored['status'] == 'restored'
 
     # 3. Native launch branch STILL enforces running_intouch() AND the 114-char limit!

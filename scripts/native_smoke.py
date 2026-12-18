@@ -28,7 +28,7 @@ async def main():
     root = Path(__file__).resolve().parents[1]
     opts = parse_args(root)
     smoke = json.loads((root / 'work' / 'smoke-result.json').read_text(encoding='utf-8'))
-    server_args = ['-m', 'intouch_mcp.server', '--workspace', opts.workspace]
+    server_args = ['-m', 'intouch_mcp.server', '--allow-native', '--workspace', opts.workspace]
     if opts.project:
         server_args += ['--project', opts.project]
     params = StdioServerParameters(command=sys.executable, args=server_args)

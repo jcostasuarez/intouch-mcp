@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import configparser
+import csv
 import importlib.metadata
 import json
 import functools
@@ -15,7 +16,7 @@ from mcp.server import MCPServer
 from mcp.types import ToolAnnotations
 from mcp.server.mcpserver.exceptions import ToolError
 
-from . import binscripts, native as native_module, workspace as workspace_module
+from . import binscripts, native as native_module, recovery, workspace as workspace_module
 from .design import Graphic, Screen, pile_dashboard, repeat_grid, upsert_objects, with_window_scripts
 from .engineering import Engineering
 from .native import (COMMAND_FILE_RELEASES, UI_DRIVER_RELEASES,
@@ -41,7 +42,9 @@ INSTRUCTIONS = (
     'missing tagname.x, or unsupported QuickScript constructs use WindowMaker (the UI driver for WindowMaker '
     'fallbacks is mapped for 10.5 only and refuses other releases). In 2017, inspect_project reports when an '
     'application references a Galaxy repository. Native operations are blocked for Galaxy/IDE-managed '
-    'applications and whenever --offline-only is enabled. '
+    'applications and by default. Only --allow-native enables native tools. '
+    'If native_safety reports an incident, stop launching native tools. Poll the owning task, recover '
+    'any backup and refer the user to the local operator procedure. Never clear an incident on their behalf. '
     'Work on disposable copies (create_working_copy). Show the prepare_* review before apply_*. '
     'Offline edits run in a staging folder and are published only after verification. '
     'Verified means the automated checks passed. Validate behavior separately in an isolated environment. '
@@ -101,7 +104,7 @@ INSTRUCTIONS = (
 
 def _expected_exception_types() -> tuple[type[BaseException], ...]:
     types: list[type[BaseException]] = [
-        ValueError, OSError, RuntimeError, ET.ParseError, subprocess.SubprocessError, configparser.Error,
+        ValueError, OSError, RuntimeError, ET.ParseError, subprocess.SubprocessError, configparser.Error, csv.Error,
     ]
     try:
         import pywintypes
@@ -141,6 +144,8 @@ def create_server(workspace: Workspace) -> MCPServer:
         return {'version': VERSION, 'sdk': importlib.metadata.version('mcp'), 'transport': 'stdio',
                 'offline_ready': True,
                 'offline_only': workspace.offline_only,
+                'native_safety': (native_module.native_safety() if wm_present
+                                  else {'blocked': True, 'profile_checked': False}),
                 'native_blocked_for_galaxy': True,
                 'wm_exe_present': wm_present,
                 'objects': ['rectangle', 'ellipse', 'text', 'button', 'line', 'polygon', 'polyline',
@@ -351,8 +356,8 @@ def create_server(workspace: Workspace) -> MCPServer:
     @mcp.tool(annotations=destructive)
     @expected_errors
     def restore_backup(task_id: str, expected_current_sha256: str | None = None) -> dict[str, Any]:
-        """Undo an applied change: put back the backup taken right before that task (tag load, window, script or
-        object change). The current copy is kept in the task folder as replaced_app. Refused if a newer change was
+        """Undo a tag load, window, resolution, script, object or configuration change using its task backup.
+        The current copy is kept in the task folder as replaced_app. Refused if a newer change was
         applied to the same copy (restore newest first) or if the copy has an edit lock. Confirm with the user first.
         If confirmation_required is returned, review the affected files with the user. Only after approval
         repeat with the exact expected_current_sha256 from that preview."""
@@ -369,7 +374,7 @@ def create_server(workspace: Workspace) -> MCPServer:
     @expected_errors
     def get_engineering_status(task_id: str) -> dict[str, Any]:
         """Poll a native task or recover an interrupted edit, publication, restore or rollback.
-        After DBLoad, automatically re-export to verify changed attributes."""
+        During tag loads, collect a native baseline if needed and compare the full dictionary after DBLoad."""
         return engineering.status(task_id)
 
     # ------------------------------------------------------------------ tags and configuration
@@ -406,7 +411,7 @@ def create_server(workspace: Workspace) -> MCPServer:
     @expected_errors
     def apply_tag_changes(copy_id: str, patch_id: str, allow_elevation: bool = False) -> dict[str, Any]:
         """Requires successful test_tag_changes for the same patch and copy. Back up the working copy,
-        DBLoad UPDATE its variable/alarm/access/group definitions, then verify through DBDump on polling."""
+        compare native exports before and after DBLoad UPDATE. Poll until the task leaves running/verifying."""
         return engineering.start(copy_id, 'load_tags', allow_elevation, patch_id)
 
     @mcp.tool(annotations=read)
@@ -420,7 +425,8 @@ def create_server(workspace: Workspace) -> MCPServer:
     @expected_errors
     def update_configuration(copy_id: str, changes: dict[str, int]) -> dict[str, Any]:
         """Back up and update supported InTouch INI display/editor/timing and WindowViewer lockdown options in a closed working copy.
-        Values are integers within editable_ranges from read_configuration; missing keys are appended to [InTouch]."""
+        This stages the entire application. Check for verified and keep the task_id for restore_backup.
+        Values must be integers within editable_ranges from read_configuration."""
         return engineering.settings(copy_id, changes)
 
     # ------------------------------------------------------------------ scripts
@@ -591,14 +597,41 @@ def create_server(workspace: Workspace) -> MCPServer:
 
 
 def main():
-    parser = argparse.ArgumentParser(description='InTouch MCP (stdio)')
+    parser = argparse.ArgumentParser(description='InTouch MCP (stdio)', allow_abbrev=False)
     parser.add_argument('--version', action='version', version=VERSION)
     parser.add_argument('--workspace', type=Path, required=True)
     parser.add_argument('--project', type=Path, action='append', default=[])
     parser.add_argument('--wm-exe', type=Path, default=Path(r'C:\Program Files (x86)\Wonderware\InTouch\wm.exe'))
-    parser.add_argument('--offline-only', action='store_true',
-                        help='Block native tools, elevation and changes to Wonderware win.ini')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--offline-only', dest='offline_only', action='store_true', default=True,
+                      help='Block native tools, elevation and changes to Wonderware win.ini (default)')
+    mode.add_argument('--allow-native', dest='offline_only', action='store_false',
+                      help='Enable native InTouch operations on an isolated engineering system')
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument('--report-viewer-failure', metavar='CODE_OR_FROZEN',
+                        help='Block native launches after an external viewer exit or frozen alarms')
+    action.add_argument('--recover-native', metavar='INCIDENT_ID',
+                        help='Check and clear a specific incident after operator review')
+    parser.add_argument('--confirm-lab-checks', action='store_true',
+                        help='Confirm manual recovery checks on an isolated, disposable application')
+    parser.add_argument('--alarm-proof', type=Path, help='Incident-bound JSON trace for viewer recovery')
     args = parser.parse_args()
+    if (args.confirm_lab_checks or args.alarm_proof) and args.recover_native is None:
+        parser.error('Recovery options require --recover-native')
+    if args.recover_native is not None or args.report_viewer_failure is not None:
+        if args.offline_only:
+            parser.error('Local incident commands require --allow-native')
+        try:
+            if args.recover_native is not None:
+                ws = Workspace(args.workspace, [], args.wm_exe, offline_only=False)
+                result = recovery.recover(ws, args.recover_native, confirmed=args.confirm_lab_checks,
+                                          alarm_proof=args.alarm_proof)
+            else:
+                result = recovery.report_viewer_failure(args.report_viewer_failure)
+        except _expected_exception_types() as exc:
+            parser.error(str(exc))
+        print(json.dumps(result))
+        return
     workspace = Workspace(args.workspace, args.project, args.wm_exe, offline_only=args.offline_only)
     create_server(workspace).run(transport='stdio')
 
